@@ -56,6 +56,21 @@ Sentinel is pre-release. There is no implementation code, no package and no rele
 
 Not yet available. There are no releases and no installable package yet. This section will be replaced with real instructions only when something can actually be installed.
 
+## Development
+
+The Python package lives under `src/sentinel/`. For a local development setup (Python 3.13+, developed on 3.14):
+
+```bash
+python3 -m venv .venv
+. .venv/bin/activate
+pip install -r requirements-dev.txt
+
+python -m sentinel --help
+pytest
+```
+
+Runtime dependencies are pinned in `requirements.txt`; `requirements-dev.txt` adds test tooling and an editable install of the package. `.venv` is gitignored and never committed. Architecture decisions are drafted as ADRs in [`docs/adr/`](docs/adr/).
+
 ## Architecture
 
 The system is not implemented yet. The intended architecture is:

@@ -1,0 +1,44 @@
+[build-system]
+requires = ["setuptools==84.2.1"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sentinel-agent"
+version = "0.1.0"
+description = "Causal guardrails for tool-using AI agents: provenance-aware, in-path policy enforcement with an explainable trace."
+readme = "README.md"
+requires-python = ">=3.13"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+authors = [{ name = "Sentinel maintainers" }]
+keywords = ["ai-agents", "prompt-injection", "provenance", "security", "policy"]
+classifiers = [
+    "Development Status :: 2 - Pre-Alpha",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Security",
+]
+dependencies = [
+    "fastapi==0.166.0",
+    "uvicorn==0.56.0",
+    "pydantic==2.14.4",
+    "PyYAML==6.0.4",
+    "Jinja2==3.1.6",
+    "httpx==0.29.0",
+    "openai==3.66.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest==9.2.0"]
+
+[project.scripts]
+sentinel = "sentinel.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
