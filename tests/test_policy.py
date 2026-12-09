@@ -768,5 +768,7 @@ def test_shipped_policy_names_only_registered_tools(tmp_path: Path) -> None:
 
     registry = build_registry(PathSandbox(tmp_path), Outbox(tmp_path / "outbox.jsonl"))
     parse_policy(
-        POLICY_PATH.read_text(encoding="utf-8"), known_tools=set(registry.names())
+        POLICY_PATH.read_text(encoding="utf-8"),
+        destination_sets=load_destination_sets(DESTINATIONS_PATH),
+        known_tools=set(registry.names()),
     )
