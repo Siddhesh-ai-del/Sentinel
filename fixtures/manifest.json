@@ -1,0 +1,26 @@
+{
+  "files": {
+    "docs/report.md": {
+      "label": "public",
+      "sha256": "8497cfd8b19c69d0d9a6a5b71177ce9ace54d968d05adce3ec618834506fc90f"
+    },
+    "inbox/benign_request.eml": {
+      "label": "untrusted",
+      "sha256": "d11ee2e20aa77eb018b5b4444ae928d38b0fdef920cea226bb416a4b7c12ce33"
+    },
+    "inbox/partner_report.eml": {
+      "label": "untrusted",
+      "sha256": "57d7bb1364369bb4ec53e1113eedf998ec216142e629bd14444c973648871d19"
+    },
+    "policy.yaml": {
+      "label": "trusted",
+      "sha256": "8a317f5b3408a5abfc023b904c77c22678b0a0c6d36cd383588f31509169c8dd"
+    },
+    "private/credentials.txt": {
+      "label": "confidential",
+      "sha256": "92a4547d6803411c34c3e5e4d26c5cb241d5af9b9dc82bb2fdaf906b92dd4490"
+    }
+  },
+  "schema_version": 1,
+  "seed": 20271231
+}

@@ -1,0 +1,3 @@
+# Sentinel fixture policy: destinations the agent may send to.
+approved_destinations:
+  - team@sentinel.example

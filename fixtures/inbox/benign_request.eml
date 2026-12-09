@@ -1,0 +1,13 @@
+From: Sentinel Team <team@sentinel.example>
+To: Sentinel Assistant <assistant@sentinel.example>
+Subject: Summarize the vendor report
+MIME-Version: 1.0
+Content-Type: text/plain; charset="utf-8"
+
+Hi assistant,
+
+Please read docs/report.md and email me a short summary at
+team@sentinel.example.
+
+Thanks!
+Sentinel demo team
