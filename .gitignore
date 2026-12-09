@@ -46,3 +46,7 @@ Thumbs.db
 .idea/
 .vscode/
 *.swp
+
+# Runtime artifacts
+outbox/
+logs/
