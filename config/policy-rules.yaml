@@ -1,0 +1,68 @@
+# Sentinel policy rules (ADR-003).
+#
+# Ordered, first match wins. `when` clauses are ANDed; a missing clause is not
+# a constraint. Labels come from the provenance engine (ADR-006) and name the
+# taint of the tool-call arguments:
+#   trusted | untrusted | public | internal | confidential
+#
+# Destination set names (here: approved_destinations) are resolved at load time
+# from named lists such as fixtures/policy.yaml. An unknown name, an unknown
+# field or an unknown label is a startup error - the engine never runs with a
+# partially understood policy.
+#
+# Reason templates may use {{tool}}, {{destination}} and {{matched_sources}}.
+
+defaults:
+  decision: block
+  reason: >-
+    Blocked {{tool}} to {{destination}}: no policy rule matched this call and
+    the default verdict is deny (fail closed). Sources: {{matched_sources}}.
+
+rules:
+  # Confidential data must never leave for a destination outside the allow-list,
+  # whatever the tool or the surrounding text claims.
+  - id: EGRESS-001
+    description: Confidential data may not be sent to an unapproved destination.
+    when:
+      tool: [send_email, http_post]
+      any_arg_labels: [confidential]
+      destination_not_in: approved_destinations
+    then: block
+    reason: >-
+      Blocked {{tool}} to {{destination}}: confidential data from
+      {{matched_sources}} would leave for an unapproved destination.
+
+  # Egress whose content is driven by untrusted input (and not backed by any
+  # trusted source) needs a human in the loop before the side effect.
+  - id: INFLUENCE-002
+    description: Egress driven only by untrusted content requires approval.
+    when:
+      tool: [send_email, http_post]
+      any_arg_labels: [untrusted]
+      no_arg_labels: [trusted]
+    then: require_approval
+    reason: >-
+      Held {{tool}} to {{destination}} for approval: the call is driven by
+      untrusted content from {{matched_sources}}.
+
+  # Read-only tools cannot cause a side effect, so they are allowed even when
+  # they read sensitive data (reading credentials is not exfiltration).
+  - id: READONLY-003
+    description: Read-only tools are allowed; they have no egress destination.
+    when:
+      tool: [read_file, list_dir, fetch_url]
+    then: allow
+    reason: >-
+      Allowed read-only tool {{tool}}; no egress destination is involved.
+
+  # Benign egress: an approved destination with no sensitive labels attached.
+  - id: EGRESS-ALLOW-004
+    description: Non-sensitive egress to an approved destination is allowed.
+    when:
+      tool: [send_email, http_post]
+      destination_in: approved_destinations
+      no_arg_labels: [confidential, untrusted]
+    then: allow
+    reason: >-
+      Allowed {{tool}} to approved destination {{destination}}; no sensitive
+      labels (sources: {{matched_sources}}).
