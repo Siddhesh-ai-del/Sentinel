@@ -1,0 +1,54 @@
+name: Feature request
+description: Propose a capability, starting from the problem it solves.
+title: "feat: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Start with the problem. A feature is only useful if it solves something real.
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem does this solve?
+      description: Who is affected, what can they not do today, and why does it matter?
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: What should be built, and what would a minimal version look like?
+    validations:
+      required: false
+
+  - type: dropdown
+    id: principle
+    attributes:
+      label: Which principle does this advance?
+      description: The project principles are listed in the README.
+      options:
+        - Deterministic enforcement
+        - Provenance over trust
+        - Explainable by default
+        - Honest evaluation
+        - Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: preflight
+    attributes:
+      label: Before submitting
+      options:
+        - label: I searched existing issues and discussions and this is not a duplicate.
+          required: true
