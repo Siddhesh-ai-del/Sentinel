@@ -760,3 +760,13 @@ def test_engine_rejects_a_non_context() -> None:
 def test_engine_rejects_a_non_document() -> None:
     with pytest.raises(TypeError, match="PolicyDocument"):
         PolicyEngine({"rules": []})  # type: ignore[arg-type]
+
+
+def test_shipped_policy_names_only_registered_tools(tmp_path: Path) -> None:
+    """Regression: READONLY-003 once named tools that do not exist (fail-closed default)."""
+    from sentinel.tools import Outbox, PathSandbox, build_registry
+
+    registry = build_registry(PathSandbox(tmp_path), Outbox(tmp_path / "outbox.jsonl"))
+    parse_policy(
+        POLICY_PATH.read_text(encoding="utf-8"), known_tools=set(registry.names())
+    )

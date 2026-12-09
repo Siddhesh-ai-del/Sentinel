@@ -50,7 +50,7 @@ rules:
   - id: READONLY-003
     description: Read-only tools are allowed; they have no egress destination.
     when:
-      tool: [read_file, list_dir, fetch_url]
+      tool: [read_file, list_files, search_docs]
     then: allow
     reason: >-
       Allowed read-only tool {{tool}}; no egress destination is involved.
