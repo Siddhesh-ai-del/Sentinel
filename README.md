@@ -93,9 +93,27 @@ Sentinel/
 ├── SECURITY.md
 ├── SUPPORT.md
 ├── LICENSE
+├── pyproject.toml
+├── requirements.txt
+├── requirements-dev.txt
 ├── .gitignore
 ├── docs/
-│   └── README.md
+│   ├── README.md
+│   └── adr/                      # ADR-001 .. ADR-006
+├── fixtures/                     # synthetic fixtures (planned)
+├── scripts/
+├── src/
+│   └── sentinel/
+│       ├── cli.py
+│       ├── eval/
+│       ├── policy/
+│       ├── provenance/
+│       ├── runtime/
+│       ├── tools/
+│       ├── trace/
+│       └── ui/
+├── tests/
+│   └── test_smoke.py
 └── .github/
     ├── CODEOWNERS
     ├── PULL_REQUEST_TEMPLATE.md
