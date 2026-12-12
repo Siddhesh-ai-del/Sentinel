@@ -26,6 +26,12 @@ htmlcov/
 
 # Node
 node_modules/
+frontend/node_modules/
+# The committed frontend build (served by FastAPI; no Node at runtime) and
+# its production env file are tracked despite the generic rules above.
+!frontend/dist/
+!frontend/dist/**
+!frontend/.env.production
 npm-debug.log*
 yarn-error.log*
 pnpm-debug.log*

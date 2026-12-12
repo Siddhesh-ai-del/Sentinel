@@ -1,0 +1,101 @@
+@import "@fontsource-variable/inter";
+@import "@fontsource/fraunces/400.css";
+@import "@fontsource/fraunces/600.css";
+@import "@fontsource/fraunces/700.css";
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter Variable", Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-serif: "Fraunces", Georgia, "Iowan Old Style", "Times New Roman", serif;
+  --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+
+  /* Incident Report tokens (ui-redesign-plan §4) */
+  --color-paper: #faf9f6;
+  --color-panel: #ffffff;
+  --color-ink: #1a1d21;
+  --color-muted: #5b6470;
+  --color-hairline: #e3e0d8;
+  --color-link: #1d4ed8;
+  --color-block-ink: #b42318;
+  --color-block-bg: #fef3f2;
+  --color-allow-ink: #067647;
+  --color-allow-bg: #ecfdf3;
+  --color-hold-ink: #b54708;
+  --color-hold-bg: #fff4e5;
+  --color-evidence-bg: #14181d;
+  --color-evidence-ink: #e6e9ed;
+  --color-mark-ink: #dc6803;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  font-family: var(--font-sans);
+  background-color: var(--color-paper);
+  color: var(--color-ink);
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: var(--color-ink);
+  color: var(--color-paper);
+}
+
+:focus-visible {
+  outline: 3px solid var(--color-link);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+mark:focus-visible {
+  outline: 3px solid #ffffff;
+  outline-offset: 2px;
+}
+
+/* Skip link */
+.skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 0;
+  background: var(--color-ink);
+  color: #ffffff;
+  padding: 10px 18px;
+  z-index: 100;
+  border-radius: 0 0 8px 0;
+  font-weight: 600;
+}
+.skip-link:focus {
+  left: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .glass-solid-fallback {
+    backdrop-filter: none !important;
+  }
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: #ffffff;
+  }
+  article,
+  section {
+    break-inside: avoid;
+  }
+}

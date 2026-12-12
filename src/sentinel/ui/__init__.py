@@ -1,4 +1,4 @@
-"""Trace interface: FastAPI routes and Jinja templates (server-rendered)."""
+"""Trace interface: FastAPI JSON API + static serving of the React app."""
 
 from sentinel.ui.app import app, create_app
 from sentinel.ui.traces import TraceStore

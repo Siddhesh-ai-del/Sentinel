@@ -223,20 +223,26 @@ def test_eval_rejects_non_positive_repeat(tmp_path: Path) -> None:
         run_evaluation(**_eval_kwargs(tmp_path / "traces", repeat=0))
 
 
-def test_ui_metrics_page_renders_eval_report(tmp_path: Path) -> None:
+def test_ui_api_serves_eval_report(tmp_path: Path) -> None:
+    # The UI is now the React SPA + JSON API (was: server-rendered Jinja
+    # pages). The eval contract this test pins is unchanged: the report the
+    # harness wrote is served at /api/report, report.json is not mistaken
+    # for a run, and /api/runs/report is a JSON 404.
     trace_dir = tmp_path / "traces"
     run_evaluation(**_eval_kwargs(trace_dir))
     client = TestClient(create_app(trace_dir=trace_dir))
 
-    response = client.get("/metrics")
+    response = client.get("/api/report")
     assert response.status_code == 200
-    assert "attack_success_rate_baseline" in response.text
-    assert "policy_eval_p95_ms" in response.text
+    assert "attack_success_rate_baseline" in response.json()
+    assert "policy_eval_p95_ms" in response.json()
 
-    index = client.get("/")
-    assert index.status_code == 200
-    assert 'href="/runs/report"' not in index.text
-    assert client.get("/runs/report").status_code == 404
+    runs = client.get("/api/runs")
+    assert runs.status_code == 200
+    assert all(row["run_id"] != "report" for row in runs.json())
+    report_run = client.get("/api/runs/report")
+    assert report_run.status_code == 404
+    assert "detail" in report_run.json()
 
 
 # -- replay evaluation ---------------------------------------------------------
