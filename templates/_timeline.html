@@ -1,0 +1,17 @@
+{# A run timeline grouped by turn. Expects `turns` (TurnView tuple) and
+   optionally `call_heading` forwarded to _call.html. #}
+{% set heading = call_heading | default("h4") %}
+{% if turns %}
+{% for turn_view in turns %}
+<section class="turn" aria-labelledby="turn-{{ turn_view.turn }}">
+  <h3 id="turn-{{ turn_view.turn }}" class="turn-heading">Turn {{ turn_view.turn }}</h3>
+  {% for call in turn_view.calls %}
+  {% with call=call, call_heading=heading %}
+  {% include "_call.html" %}
+  {% endwith %}
+  {% endfor %}
+</section>
+{% endfor %}
+{% else %}
+<p>This run proposed no tool calls.</p>
+{% endif %}

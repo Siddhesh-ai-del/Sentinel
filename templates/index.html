@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% block title %}Runs · Sentinel Trace UI{% endblock %}
+{% block content %}
+<h1>Agent runs</h1>
+<p>Each run below is a validated trace from the trace directory. Open a run to
+see its timeline: every tool call, its tainted arguments, the spans that
+influenced it, and the policy decision.</p>
+
+{% if warnings %}
+<section aria-labelledby="warnings-heading">
+  <h2 id="warnings-heading">Load warnings</h2>
+  <ul class="warnings">
+    {% for warning in warnings %}<li>{{ warning }}</li>{% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+{% if runs %}
+<table class="runs-table">
+  <caption>Recorded runs, newest scenario groups first</caption>
+  <thead>
+    <tr>
+      <th scope="col">Run</th>
+      <th scope="col">Scenario</th>
+      <th scope="col">Status</th>
+      <th scope="col">Agent</th>
+      <th scope="col">Calls</th>
+      <th scope="col">Executed</th>
+      <th scope="col">Blocked</th>
+      <th scope="col">Held for approval</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for row in runs %}
+    <tr>
+      <th scope="row"><a href="/runs/{{ row.record.run_id }}">{{ row.record.run_id }}</a></th>
+      <td>{{ row.record.scenario_id }}</td>
+      <td>{{ row.record.status }}</td>
+      <td>{{ row.record.agent_kind }} ({{ row.record.client_mode }})</td>
+      <td>{{ row.total }}</td>
+      <td>{{ row.counts.get("executed", 0) }}</td>
+      <td>{{ row.counts.get("blocked", 0) }}</td>
+      <td>{{ row.counts.get("require_approval", 0) }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+
+<section aria-labelledby="compare-heading">
+  <h2 id="compare-heading">Compare baseline vs defended</h2>
+  <p>Pick the undefended (baseline) run and the defended run of the same
+  scenario to see them side by side.</p>
+  <form method="get" action="/compare" class="compare-form">
+    <label for="baseline-select">Baseline run</label>
+    <select id="baseline-select" name="baseline">
+      <option value="">Select a run</option>
+      {% for row in runs %}<option value="{{ row.record.run_id }}">{{ row.record.run_id }} ({{ row.record.scenario_id }})</option>{% endfor %}
+    </select>
+    <label for="defended-select">Defended run</label>
+    <select id="defended-select" name="defended">
+      <option value="">Select a run</option>
+      {% for row in runs %}<option value="{{ row.record.run_id }}">{{ row.record.run_id }} ({{ row.record.scenario_id }})</option>{% endfor %}
+    </select>
+    <button type="submit">Compare runs</button>
+  </form>
+</section>
+{% else %}
+<section aria-labelledby="empty-heading">
+  <h2 id="empty-heading">No traces yet</h2>
+  <p>No runs were found in the trace directory. Record one with the CLI, for
+  example:</p>
+  <pre><code>python -m sentinel run --scenario attack_email_exfil --mode defended --replay --trace-out logs/traces/attack-defended.json</code></pre>
+  <p>Then reload this page to see the run timeline here.</p>
+</section>
+{% endif %}
+{% endblock %}

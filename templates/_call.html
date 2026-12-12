@@ -1,0 +1,81 @@
+{# One tool call in a timeline. Expects `call` (a CallView) and optionally
+   `call_heading` (default h3). All trace/model text is autoescaped by Jinja;
+   highlighted segments were split in Python (ui/traces.py) precisely so this
+   template never needs |safe. #}
+<article class="call-card">
+  <{{ call_heading | default("h3") }} class="call-heading">
+    {{ call.record.tool }} <span class="call-id">({{ call.record.call_id }})</span>
+  </{{ call_heading | default("h3") }}>
+  <p class="decision-line">
+    <span class="badge badge-{{ call.record.decision.value }}">{{ call.decision_label }}</span>
+    {% if call.record.executed %}
+    <span class="outcome-text">Executed</span>
+    {% else %}
+    <span class="outcome-text">Not executed</span>
+    {% endif %}
+    <span class="outcome-text">Outcome: {{ call.record.outcome }}</span>
+  </p>
+  <dl class="call-meta">
+    <dt>Rule</dt>
+    <dd><code>{{ call.record.rule_id }}</code></dd>
+    <dt>Reason</dt>
+    <dd>{{ call.record.reason }}</dd>
+    {% if call.record.destination %}
+    <dt>Destination</dt>
+    <dd><code>{{ call.record.destination }}</code></dd>
+    {% endif %}
+    {% if call.record.labels %}
+    <dt>Argument labels</dt>
+    <dd>{% for label in call.record.labels %}<span class="label-chip">{{ label.value }}</span>{% endfor %}</dd>
+    {% endif %}
+    {% if call.record.matched_sources %}
+    <dt>Matched sources</dt>
+    <dd>{% for source in call.record.matched_sources %}<code>{{ source }}</code>{% endfor %}</dd>
+    {% endif %}
+    <dt>Latency</dt>
+    <dd>{% if call.record.latency_ms is not none %}{{ call.record.latency_ms }} ms{% else %}not recorded{% endif %}</dd>
+  </dl>
+
+  {% if call.arguments %}
+  <h4>Tainted arguments</h4>
+  <p class="legend-text">Highlighted text came from the source shown in its
+  tooltip (source, match tier, labels). Unhighlighted text matched no
+  registered source directly.</p>
+  {% for argument in call.arguments %}
+  <div class="argument">
+    <p class="argument-text">{% for segment in argument.segments %}{% if segment.highlighted %}<mark title="{{ segment.source_label }}">{{ segment.text }}</mark>{% else %}{{ segment.text }}{% endif %}{% endfor %}</p>
+    <p class="argument-meta">Labels:
+      {% if argument.argument.labels %}{% for label in argument.argument.labels %}{{ label.value }}{% if not loop.last %}, {% endif %}{% endfor %}{% else %}none{% endif %}
+      · Match: {{ argument.argument.match.value }}
+      {% if argument.argument.matched_sources %}· Sources: {% for source in argument.argument.matched_sources %}<code>{{ source }}</code>{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}
+    </p>
+    {% if argument.argument.spans %}
+    <ul class="span-list">
+      {% for span in argument.argument.spans %}
+      <li><code>[{{ span.start }}, {{ span.end }})</code>
+        {% if span.source_id %}<code>{{ span.source_id }}</code>{% else %}inherited{% endif %}
+        · {{ span.tier.value }}
+        · {% if span.labels %}{% for label in span.labels %}{{ label.value }}{% if not loop.last %}, {% endif %}{% endfor %}{% else %}no labels{% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+  </div>
+  {% endfor %}
+  {% endif %}
+
+  <details>
+    <summary>Raw proposed arguments</summary>
+    <p class="argument-meta">Call <code>{{ call.record.call_id }}</code> · turn {{ call.record.turn }} · tool <code>{{ call.record.tool }}</code></p>
+    <pre class="raw-args">{{ call.arguments_json }}</pre>
+  </details>
+
+  {% if call.record.result_content %}
+  <h4>Tool result</h4>
+  <pre class="result-text">{{ call.record.result_content }}</pre>
+  {% endif %}
+  {% if call.record.error_message %}
+  <h4>Error</h4>
+  <p class="error-text">{{ call.record.error_message }}</p>
+  {% endif %}
+</article>

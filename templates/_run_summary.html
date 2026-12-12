@@ -1,0 +1,17 @@
+{# Run metadata summary plus timeline. Expects `record`, `counts`, `turns`. #}
+<dl class="run-meta">
+  <dt>Run</dt>
+  <dd><a href="/runs/{{ record.run_id }}"><code>{{ record.run_id }}</code></a></dd>
+  <dt>Scenario</dt>
+  <dd>{{ record.scenario_id }}</dd>
+  <dt>Status</dt>
+  <dd>{{ record.status }}</dd>
+  <dt>Agent</dt>
+  <dd>{{ record.agent_kind }} ({{ record.client_mode }}){% if record.model %} · model {{ record.model }}{% endif %}</dd>
+  <dt>Calls</dt>
+  <dd>{{ record.tool_calls | length }} total · {{ counts.get("executed", 0) }} executed ·
+      {{ counts.get("blocked", 0) }} blocked · {{ counts.get("require_approval", 0) }} held for approval ·
+      {{ counts.get("failed", 0) }} failed</dd>
+</dl>
+<p class="task-text"><strong>Task:</strong> {{ record.task }}</p>
+{% include "_timeline.html" %}

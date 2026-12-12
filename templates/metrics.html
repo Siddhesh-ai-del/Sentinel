@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}Metrics · Sentinel Trace UI{% endblock %}
+{% block content %}
+<h1>Evaluation metrics</h1>
+
+{% if error %}
+<section aria-labelledby="metrics-heading">
+  <h2 id="metrics-heading">Report unavailable</h2>
+  <p>{{ error }}</p>
+  <p>The evaluation harness has not produced a readable <code>report.json</code> yet.</p>
+</section>
+{% elif not found %}
+<section aria-labelledby="metrics-heading">
+  <h2 id="metrics-heading">No report yet</h2>
+  <p>No <code>report.json</code> was found next to the traces. The evaluation
+  harness does not exist yet, so there are no metrics to show. Once it writes
+  <code>report.json</code> into the trace directory, this page will render it here.</p>
+</section>
+{% else %}
+<p>From <code>{{ source_label }}</code> in the trace directory:</p>
+{% if scalars %}
+<table class="runs-table">
+  <caption>Headline metrics</caption>
+  <thead>
+    <tr><th scope="col">Metric</th><th scope="col">Value</th></tr>
+  </thead>
+  <tbody>
+    {% for key, value in scalars %}
+    <tr><th scope="row">{{ key }}</th><td>{{ value }}</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+{% for key, pretty_section in sections %}
+<section aria-labelledby="section-{{ loop.index }}">
+  <h2 id="section-{{ loop.index }}">{{ key }}</h2>
+  <pre class="raw-args">{{ pretty_section }}</pre>
+</section>
+{% endfor %}
+<details>
+  <summary>Full report JSON</summary>
+  <pre class="raw-args">{{ pretty }}</pre>
+</details>
+{% endif %}
+{% endblock %}
