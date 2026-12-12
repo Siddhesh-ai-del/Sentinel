@@ -1,28 +1,108 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+  <script>document.documentElement.classList.add("js");</script>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}Sentinel Trace UI{% endblock %}</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg' viewBox='0 0 24 24' fill='none' stroke='%231A1D21' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z'/%3E%3C/svg%3E">
+  {# Vendored upstream distributions, unmodified (see static/NOTICE).
+     USWDS loads before our stylesheet; our app.css themes by cascade only. #}
+  <link rel="stylesheet" href="/static/vendor/uswds/uswds.min.css">
+  <link rel="stylesheet" href="/static/vendor/webawesome/styles/themes/default.css">
   <link rel="stylesheet" href="/static/app.css">
+  <script defer src="/static/vendor/htmx/htmx.min.js"></script>
+  <script type="module" src="/static/vendor/webawesome/components/tooltip/tooltip.js"></script>
+  <script type="module" src="/static/vendor/webawesome/components/copy-button/copy-button.js"></script>
+  <script type="module" src="/static/vendor/webawesome/components/tag/tag.js"></script>
+  <script type="module" src="/static/vendor/webawesome/components/details/details.js"></script>
+  <script type="module" src="/static/vendor/webawesome/components/breadcrumb/breadcrumb.js"></script>
+  <script type="module" src="/static/vendor/webawesome/components/breadcrumb-item/breadcrumb-item.js"></script>
+  <script type="module" src="/static/vendor/liquidglass/components.js"></script>
 </head>
 <body>
+  {% include "_icons.html" %}
   <a class="skip-link" href="#main">Skip to main content</a>
   <header class="site-header">
-    <p class="site-title"><a href="/">Sentinel Trace UI</a></p>
-    <nav aria-label="Primary">
-      <ul class="nav-list">
-        <li><a href="/">Runs</a></li>
-        <li><a href="/compare">Compare baseline vs defended</a></li>
-        <li><a href="/metrics">Metrics</a></li>
-      </ul>
+    <p class="site-title">
+      <a href="/">
+        <svg class="icon icon-title" aria-hidden="true" focusable="false"><use href="#i-shield"></use></svg>
+        <span>Sentinel</span>
+      </a>
+      <span class="site-track">Trace reports · Rogue Protocol RP-2</span>
+    </p>
+    <nav aria-label="Primary" hx-boost="true">
+      <lg-navbar role="presentation" tone="light">
+        <a href="/" {% if current_path == "/" %}aria-current="page"{% endif %}>Runs</a>
+        <a href="/compare" {% if current_path == "/compare" %}aria-current="page"{% endif %}>Compare</a>
+        <a href="/metrics" {% if current_path == "/metrics" %}aria-current="page"{% endif %}>Metrics</a>
+      </lg-navbar>
     </nav>
   </header>
   <main id="main" class="container">
     {% block content %}{% endblock %}
   </main>
   <footer class="site-footer">
-    <p>Sentinel: provenance-aware, in-path policy enforcement. Decision badges are text labels, never color alone.</p>
+    <p>Sentinel: provenance-aware, in-path policy enforcement. Decision badges are text labels, never color alone.
+    Vendored components are pinned and recorded in <a href="/static/NOTICE">static/NOTICE</a>.</p>
   </footer>
+  <script>
+  (function () {
+    "use strict";
+    // Beat reveal: progressive only. Beats are visible by default; when this
+    // script runs they start hidden and are revealed as they enter the viewport.
+    var observer = null;
+    function revealAll() {
+      document.querySelectorAll("[data-reveal]:not(.in)").forEach(function (el) {
+        el.classList.add("in");
+      });
+    }
+    function observeReveals() {
+      var els = document.querySelectorAll("[data-reveal]:not(.in)");
+      if (!els.length) return;
+      if (!("IntersectionObserver" in window)) { revealAll(); return; }
+      if (!observer) {
+        document.documentElement.classList.add("js-reveal");
+        observer = new IntersectionObserver(function (entries) {
+          entries.forEach(function (entry) {
+            if (entry.isIntersecting) {
+              entry.target.classList.add("in");
+              observer.unobserve(entry.target);
+            }
+          });
+        }, { threshold: 0.08 });
+        // Safety net: never leave beats hidden (screenshots, print, fast scroll).
+        setTimeout(revealAll, 1200);
+      }
+      els.forEach(function (el) { observer.observe(el); });
+    }
+    observeReveals();
+
+    // WAI-ARIA tabs arrow-key pattern for the compare tab strip.
+    document.addEventListener("keydown", function (event) {
+      var tab = event.target && event.target.closest ? event.target.closest('[role="tab"]') : null;
+      if (!tab) return;
+      var tabs = Array.prototype.slice.call(document.querySelectorAll('[role="tab"]'));
+      var index = tabs.indexOf(tab);
+      if (index < 0) return;
+      var next = null;
+      if (event.key === "ArrowRight") next = tabs[(index + 1) % tabs.length];
+      else if (event.key === "ArrowLeft") next = tabs[(index - 1 + tabs.length) % tabs.length];
+      else if (event.key === "Home") next = tabs[0];
+      else if (event.key === "End") next = tabs[tabs.length - 1];
+      if (next) { event.preventDefault(); next.focus(); next.click(); }
+    });
+
+    // HTMX compare-tab swaps replace strip+panel: restore focus to the
+    // selected tab and reveal any beats the new panel brought in.
+    document.addEventListener("htmx:afterSwap", function (event) {
+      observeReveals();
+      if (event.detail && event.detail.target && event.detail.target.id === "compare-region") {
+        var active = document.querySelector('#compare-region [role="tab"][aria-selected="true"]');
+        if (active) active.focus({ preventScroll: true });
+      }
+    });
+  })();
+  </script>
 </body>
 </html>

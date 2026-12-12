@@ -1,4 +1,10 @@
-{# Run metadata summary plus timeline. Expects `record`, `counts`, `turns`. #}
+{# Run metadata summary plus timeline. Expects `record`, `counts`, `turns`,
+   optionally `verdict` (VerdictView), `id_prefix`, and `changed_label`. #}
+{% set prefix = id_prefix | default("run") %}
+{% if verdict %}
+<p class="verdict-mini verdict-mini--{{ verdict.kind }}">{{ verdict.headline }}</p>
+<p class="verdict-cause">{{ verdict.cause }}</p>
+{% endif %}
 <dl class="run-meta">
   <dt>Run</dt>
   <dd><a href="/runs/{{ record.run_id }}"><code>{{ record.run_id }}</code></a></dd>

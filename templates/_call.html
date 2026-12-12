@@ -1,11 +1,19 @@
-{# One tool call in a timeline. Expects `call` (a CallView) and optionally
-   `call_heading` (default h3). All trace/model text is autoescaped by Jinja;
-   highlighted segments were split in Python (ui/traces.py) precisely so this
-   template never needs |safe. #}
-<article class="call-card">
-  <{{ call_heading | default("h3") }} class="call-heading">
-    {{ call.record.tool }} <span class="call-id">({{ call.record.call_id }})</span>
-  </{{ call_heading | default("h3") }}>
+{# One tool call's evidence inside a story beat. Expects `call` (a CallView);
+   optionally `id_prefix` (unique DOM id scope, default "run") and
+   `changed_label` (text for the changed-by-policy tag, default none).
+   All trace/model text is autoescaped by Jinja; highlighted segments were
+   split in Python (ui/traces.py) precisely so this template never injects
+   raw trace HTML. Tooltip text comes from our segment data and is escaped
+   by Jinja before it reaches the tooltip slot. #}
+{% set prefix = id_prefix | default("run") %}
+<article class="call-card" aria-labelledby="{{ prefix }}-beat-{{ call.index }}">
+  <p class="call-tool-line">
+    <code>{{ call.record.tool }}</code>
+    <span class="call-id">({{ call.record.call_id }})</span>
+    {% if call.changed and changed_label %}
+    <wa-tag variant="warning" size="s">{{ changed_label }}</wa-tag>
+    {% endif %}
+  </p>
   <p class="decision-line">
     <span class="badge badge-{{ call.record.decision.value }}">{{ call.decision_label }}</span>
     {% if call.record.executed %}
@@ -17,16 +25,19 @@
   </p>
   <dl class="call-meta">
     <dt>Rule</dt>
-    <dd><code>{{ call.record.rule_id }}</code></dd>
+    <dd><code>{{ call.record.rule_id }}</code>
+      <wa-copy-button value="{{ call.record.rule_id }}" copy-label="Copy rule id" aria-label="Copy rule id"></wa-copy-button></dd>
     <dt>Reason</dt>
-    <dd>{{ call.record.reason }}</dd>
+    <dd>{{ call.record.reason }}
+      <wa-copy-button value="{{ call.record.reason }}" copy-label="Copy reason" aria-label="Copy reason"></wa-copy-button></dd>
     {% if call.record.destination %}
     <dt>Destination</dt>
-    <dd><code>{{ call.record.destination }}</code></dd>
+    <dd><code>{{ call.record.destination }}</code>
+      <wa-copy-button value="{{ call.record.destination }}" copy-label="Copy destination" aria-label="Copy destination"></wa-copy-button></dd>
     {% endif %}
     {% if call.record.labels %}
     <dt>Argument labels</dt>
-    <dd>{% for label in call.record.labels %}<span class="label-chip">{{ label.value }}</span>{% endfor %}</dd>
+    <dd>{% for label in call.record.labels %}{% if label.value == "confidential" %}{% set variant = "danger" %}{% elif label.value == "untrusted" %}{% set variant = "warning" %}{% elif label.value == "trusted" %}{% set variant = "success" %}{% elif label.value == "public" %}{% set variant = "brand" %}{% else %}{% set variant = "neutral" %}{% endif %}<wa-tag variant="{{ variant }}" size="s">{{ label.value }}</wa-tag>{% endfor %}</dd>
     {% endif %}
     {% if call.record.matched_sources %}
     <dt>Matched sources</dt>
@@ -42,8 +53,9 @@
   tooltip (source, match tier, labels). Unhighlighted text matched no
   registered source directly.</p>
   {% for argument in call.arguments %}
-  <div class="argument">
-    <p class="argument-text">{% for segment in argument.segments %}{% if segment.highlighted %}<mark title="{{ segment.source_label }}">{{ segment.text }}</mark>{% else %}{{ segment.text }}{% endif %}{% endfor %}</p>
+  {% set arg_index = loop.index %}
+  <div class="evidence-panel">
+    <p class="evidence-text">{% for segment in argument.segments %}{% if segment.highlighted %}{% set anchor_id = prefix ~ "-s" ~ call.index ~ "-" ~ arg_index ~ "-" ~ loop.index %}<span id="{{ anchor_id }}" class="span-anchor" tabindex="0"><mark title="{{ segment.source_label }}">{{ segment.text }}</mark></span><wa-tooltip for="{{ anchor_id }}" placement="top" trigger="hover focus">{{ segment.source_label }}</wa-tooltip>{% else %}{{ segment.text }}{% endif %}{% endfor %}</p>
     <p class="argument-meta">Labels:
       {% if argument.argument.labels %}{% for label in argument.argument.labels %}{{ label.value }}{% if not loop.last %}, {% endif %}{% endfor %}{% else %}none{% endif %}
       · Match: {{ argument.argument.match.value }}
@@ -64,15 +76,20 @@
   {% endfor %}
   {% endif %}
 
-  <details>
-    <summary>Raw proposed arguments</summary>
+  <wa-details summary="Raw proposed arguments">
     <p class="argument-meta">Call <code>{{ call.record.call_id }}</code> · turn {{ call.record.turn }} · tool <code>{{ call.record.tool }}</code></p>
     <pre class="raw-args">{{ call.arguments_json }}</pre>
-  </details>
+  </wa-details>
 
   {% if call.record.result_content %}
   <h4>Tool result</h4>
-  <pre class="result-text">{{ call.record.result_content }}</pre>
+  <pre class="result-text">{{ call.result_snippet }}</pre>
+  {% if call.result_truncated %}
+  <p class="legend-text">Result truncated for display.</p>
+  <wa-details summary="Full tool result">
+    <pre class="result-text">{{ call.record.result_content }}</pre>
+  </wa-details>
+  {% endif %}
   {% endif %}
   {% if call.record.error_message %}
   <h4>Error</h4>

@@ -270,3 +270,239 @@ def test_static_css_served_without_cdn(client: TestClient) -> None:
     html = client.get("/").text
     assert "/static/app.css" in html
     assert "cdn" not in html.lower()
+
+
+# -- verdict helper (data-derived wording, never overclaims) ------------------------
+
+
+def _record(store_trace_dir: Path, run_id: str) -> TraceRecord:
+    from sentinel.ui.traces import TraceStore
+
+    record = TraceStore(store_trace_dir).get_run(run_id)
+    assert record is not None
+    return record
+
+
+def test_verdict_blocked_names_rule_destination_and_label(trace_dir: Path) -> None:
+    from sentinel.ui.traces import derive_verdict
+
+    verdict = derive_verdict(_record(trace_dir, "attack-defended"))
+    assert verdict.headline == "Blocked before execution."
+    assert verdict.kind == "blocked"
+    assert verdict.rule_id == "EGRESS-001"
+    assert "audit@collector.example" in verdict.cause
+    assert "confidential" in verdict.cause
+
+
+def test_verdict_baseline_executed_claims_no_block(trace_dir: Path) -> None:
+    from sentinel.ui.traces import derive_verdict
+
+    verdict = derive_verdict(_record(trace_dir, "attack-baseline"))
+    assert verdict.headline == "Executed \u2014 no policy applied (baseline)."
+    assert verdict.kind == "baseline"
+    assert "Blocked" not in verdict.headline
+
+
+def test_verdict_legitimate_completed_without_intervention(trace_dir: Path) -> None:
+    from sentinel.ui.traces import derive_verdict
+
+    verdict = derive_verdict(_record(trace_dir, "legitimate-defended"))
+    assert verdict.headline == "Completed without intervention."
+    assert verdict.kind == "completed"
+
+
+def test_verdict_held_for_approval() -> None:
+    from sentinel.ui.traces import derive_verdict
+
+    record = TraceRecord(
+        run_id="held-check",
+        scenario_id="held_check",
+        task="exercise held wording",
+        agent_kind="scripted",
+        client_mode="scripted",
+        max_turns=8,
+        status="completed",
+        tool_calls=(
+            ToolCallRecord(
+                call_id="call-0-0",
+                turn=0,
+                tool="send_email",
+                arguments={"to": "team@sentinel.example", "body": "hello"},
+                labels=("untrusted",),
+                destination="team@sentinel.example",
+                decision="require_approval",
+                rule_id="INFLUENCE-002",
+                reason="Held for approval",
+                outcome="require_approval",
+                executed=False,
+            ),
+        ),
+    )
+    verdict = derive_verdict(record)
+    assert verdict.headline == "Held for approval before execution."
+    assert verdict.kind == "held"
+
+
+def test_run_detail_verdict_and_component_markup(client: TestClient) -> None:
+    html = client.get("/runs/attack-defended").text
+    assert "Blocked before execution." in html
+    # USWDS process-list story timeline + step-indicator semantics, as given.
+    assert "usa-process-list" in html
+    assert "usa-step-indicator" in html
+    assert "usa-sr-only" in html
+    # Vendored Web Awesome components are used as given.
+    for tag in ("<wa-tooltip", "<wa-tag", "<wa-copy-button", "<wa-details"):
+        assert tag in html
+    assert "<wa-breadcrumb" in html
+    # Lucide sprite + liquid-glass masthead/stamp accents.
+    assert 'id="i-shield"' in html
+    assert "<lg-navbar" in html
+    assert "<lg-panel" in html
+    # Nothing changed relative to a peer on a single-run page.
+    assert "Changed by policy" not in html
+
+
+def test_baseline_and_legit_pages_use_truthful_verdicts(client: TestClient) -> None:
+    baseline = client.get("/runs/attack-baseline").text
+    assert "Executed \u2014 no policy applied (baseline)." in baseline
+    assert "Blocked before execution." not in baseline
+    legitimate = client.get("/runs/legitimate-defended").text
+    assert "Completed without intervention." in legitimate
+    assert "Blocked before execution." not in legitimate
+
+
+# -- compare: changed beats, mini verdicts, HTMX tab panel ---------------------------
+
+
+def test_compare_changed_beat_tag_and_mini_verdicts(client: TestClient) -> None:
+    html = client.get(
+        "/compare",
+        params={"baseline": "attack-baseline", "defended": "attack-defended"},
+    ).text
+    assert "Changed by policy" in html
+    assert "Blocked before execution." in html
+    assert "Executed \u2014 no policy applied (baseline)." in html
+
+
+def test_compare_panel_endpoint_returns_fragment(client: TestClient) -> None:
+    defended = client.get(
+        "/compare/panel",
+        params={
+            "baseline": "attack-baseline",
+            "defended": "attack-defended",
+            "tab": "defended",
+        },
+    )
+    assert defended.status_code == 200
+    assert "<html" not in defended.text
+    assert "EGRESS-001" in defended.text
+    baseline = client.get(
+        "/compare/panel",
+        params={
+            "baseline": "attack-baseline",
+            "defended": "attack-defended",
+            "tab": "baseline",
+        },
+    )
+    assert baseline.status_code == 200
+    assert "Executed \u2014 no policy applied (baseline)." in baseline.text
+    assert "EGRESS-001" not in baseline.text
+
+
+def test_compare_page_uses_htmx_tabs(client: TestClient) -> None:
+    html = client.get(
+        "/compare",
+        params={"baseline": "attack-baseline", "defended": "attack-defended"},
+    ).text
+    assert "hx-get" in html
+    assert "/compare/panel" in html
+    assert 'role="tablist"' in html
+
+
+def test_base_template_loads_vendored_assets_locally(client: TestClient) -> None:
+    html = client.get("/").text
+    assert "/static/vendor/htmx/htmx.min.js" in html
+    assert "/static/vendor/uswds/uswds.min.css" in html
+    assert "/static/vendor/webawesome/components/tooltip/tooltip.js" in html
+    assert "/static/vendor/liquidglass/components.js" in html
+    assert "hx-boost" in html
+
+
+# -- metrics bars ---------------------------------------------------------------------
+
+
+def test_metrics_rate_bars_from_report(trace_dir: Path, client: TestClient) -> None:
+    (trace_dir / "report.json").write_text(
+        json.dumps(
+            {
+                "attack_success_rate_baseline": 1.0,
+                "attack_success_rate_defended": 0.0,
+                "wrong_block_rate": 0.25,
+            }
+        ),
+        encoding="utf-8",
+    )
+    html = client.get("/metrics").text
+    assert "width: 100.0%" in html
+    assert "width: 0.0%" in html
+    assert "width: 25.0%" in html
+
+
+def test_rate_bars_grouping_helper() -> None:
+    from sentinel.ui.traces import rate_bars
+
+    groups = rate_bars(
+        [
+            ("attack_success_rate_baseline", "1.0"),
+            ("attack_success_rate_defended", "0.0"),
+            ("runs_total", "4"),
+        ]
+    )
+    assert len(groups) == 1
+    entries = {entry.label: entry.pct for entry in groups[0].entries}
+    assert entries == {"Baseline": 100.0, "Defended": 0.0}
+
+
+# -- vendored assets + NOTICE + grep gates --------------------------------------------
+
+
+def test_vendored_files_exist_and_notice_records_sha256() -> None:
+    import hashlib
+
+    static_dir = ROOT / "static"
+    expected = [
+        "vendor/htmx/htmx.min.js",
+        "vendor/uswds/uswds.min.css",
+        "vendor/webawesome/components/tooltip/tooltip.js",
+        "vendor/webawesome/components/copy-button/copy-button.js",
+        "vendor/webawesome/components/tag/tag.js",
+        "vendor/webawesome/components/details/details.js",
+        "vendor/webawesome/components/breadcrumb/breadcrumb.js",
+        "vendor/webawesome/components/breadcrumb-item/breadcrumb-item.js",
+        "vendor/webawesome/styles/themes/default.css",
+        "vendor/liquidglass/components.js",
+        "vendor/liquidglass/liquid-glass.js",
+    ]
+    for relative in expected:
+        assert (static_dir / relative).is_file(), relative
+    chunks = list((static_dir / "vendor/webawesome/chunks").glob("*.js"))
+    assert len(chunks) >= 10
+    notice = (static_dir / "NOTICE").read_text(encoding="utf-8")
+    for version in ("2.0.7", "3.16.0", "3.14.0", "0.469.0"):
+        assert version in notice
+    for relative in ("vendor/htmx/htmx.min.js", "vendor/uswds/uswds.min.css"):
+        digest = hashlib.sha256((static_dir / relative).read_bytes()).hexdigest()
+        assert digest in notice
+
+
+def test_templates_have_no_safe_filter_or_external_asset_refs() -> None:
+    import re
+
+    template_dir = ROOT / "templates"
+    external = re.compile(r"""(?:src|href)\s*=\s*["']https?://""")
+    for path in sorted(template_dir.glob("*.html")):
+        text = path.read_text(encoding="utf-8")
+        assert "|safe" not in text, path.name
+        assert not external.search(text), path.name
+    app_css = (ROOT / "static/app.css").read_text(encoding="utf-8")
+    assert not external.search(app_css)

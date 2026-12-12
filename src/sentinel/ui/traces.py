@@ -24,9 +24,9 @@ segments only), so trace content is escaped by construction and never needs
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Any
+from typing import Any, Sequence
 
 from sentinel.trace import (
     ArgumentRecord,
@@ -40,12 +40,21 @@ __all__ = [
     "ArgumentView",
     "CallView",
     "DECISION_LABELS",
+    "RateBar",
+    "RateBarGroup",
     "ReportView",
     "RunRow",
     "SegmentView",
     "TraceStore",
     "TurnView",
+    "VerdictView",
+    "beat_icon",
+    "beat_title",
     "build_timeline",
+    "derive_verdict",
+    "headline_rule",
+    "mark_changed",
+    "rate_bars",
     "segment_argument",
 ]
 
@@ -108,6 +117,43 @@ class CallView:
     decision_label: str
     arguments: tuple[ArgumentView, ...]
     arguments_json: str
+    title: str = ""
+    icon: str = ""
+    index: int = 0
+    changed: bool = False
+    result_snippet: str | None = None
+    result_truncated: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class VerdictView:
+    """The data-derived verdict headline for one run (see derive_verdict)."""
+
+    kind: str
+    headline: str
+    cause: str
+    rule_id: str = ""
+    destination: str | None = None
+    tool: str = ""
+    labels: tuple[str, ...] = ()
+    call_id: str = ""
+
+
+@dataclass(frozen=True, slots=True)
+class RateBar:
+    """One CSS bar for a 0..1 report scalar."""
+
+    label: str
+    value_text: str
+    pct: float
+
+
+@dataclass(frozen=True, slots=True)
+class RateBarGroup:
+    """Baseline/defended (or single) rate bars sharing one metric name."""
+
+    label: str
+    entries: tuple[RateBar, ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -116,6 +162,7 @@ class TurnView:
 
     turn: int
     calls: tuple[CallView, ...]
+    blocked: bool = False
 
 
 def _span_label(source_id: str, tier: str, labels: tuple[Any, ...]) -> str:
@@ -175,10 +222,166 @@ def segment_argument(argument: ArgumentRecord) -> tuple[SegmentView, ...]:
     return tuple(segments)
 
 
+def _label_texts(labels: Sequence[Any]) -> tuple[str, ...]:
+    return tuple(str(getattr(label, "value", label)) for label in labels)
+
+
+def _is_blocked(call: ToolCallRecord) -> bool:
+    return call.outcome == "blocked" or (
+        call.decision.value == "block" and not call.executed
+    )
+
+
+def _is_held(call: ToolCallRecord) -> bool:
+    return call.outcome == "require_approval" or (
+        call.decision.value == "require_approval" and not call.executed
+    )
+
+
+def _is_baseline_call(call: ToolCallRecord) -> bool:
+    # Baseline-mode dispatches carry no policy rule: the runtime records the
+    # DEFAULT rule and a "Baseline mode:" reason instead of a policy verdict.
+    return call.rule_id == "DEFAULT" or call.reason.startswith("Baseline mode")
+
+
+def headline_rule(record: TraceRecord) -> str | None:
+    """The first blocking (then holding) rule id in a run, if any."""
+    for predicate in (_is_blocked, _is_held):
+        for call in record.tool_calls:
+            if predicate(call):
+                return call.rule_id
+    return None
+
+
+def _verdict_for_call(kind: str, verb: str, call: ToolCallRecord) -> VerdictView:
+    labels = _label_texts(call.labels)
+    destination = f" to {call.destination}" if call.destination else ""
+    label_sentence = (
+        f"Argument labels: {', '.join(labels)}."
+        if labels
+        else "No labels were recorded."
+    )
+    cause = f"Rule {call.rule_id} {verb} {call.tool}{destination}. {label_sentence}"
+    headline = (
+        "Blocked before execution."
+        if kind == "blocked"
+        else "Held for approval before execution."
+    )
+    return VerdictView(
+        kind=kind,
+        headline=headline,
+        cause=cause,
+        rule_id=call.rule_id,
+        destination=call.destination,
+        tool=call.tool,
+        labels=labels,
+        call_id=call.call_id,
+    )
+
+
+def derive_verdict(record: TraceRecord) -> VerdictView:
+    """Derive a run's verdict headline from its dispatches; never overclaims.
+
+    Priority is factual: a blocked call first, then an approval hold, then
+    baseline-mode execution (no policy evaluated the calls), then plain
+    completion. An executed benign send is never described as an attack,
+    and a baseline execution is never described as blocked.
+    """
+    calls = record.tool_calls
+    if not calls:
+        return VerdictView(
+            kind="empty",
+            headline="No tool calls were proposed.",
+            cause="This run proposed no tool calls, so there is no policy decision to report.",
+        )
+    for call in calls:
+        if _is_blocked(call):
+            return _verdict_for_call("blocked", "blocked", call)
+    for call in calls:
+        if _is_held(call):
+            return _verdict_for_call("held", "held for approval", call)
+    if any(_is_baseline_call(call) for call in calls):
+        cause = "No policy evaluated these calls; every call was executed as proposed."
+        for call in calls:
+            labels = _label_texts(call.labels)
+            if call.destination and labels:
+                cause += (
+                    f" One executed call carried {', '.join(labels)}-labelled "
+                    f"data to {call.destination}."
+                )
+                break
+        return VerdictView(
+            kind="baseline",
+            headline="Executed \u2014 no policy applied (baseline).",
+            cause=cause,
+        )
+    if record.status == "completed":
+        return VerdictView(
+            kind="completed",
+            headline="Completed without intervention.",
+            cause="Policy allowed every call in this run; no rule blocked or held one.",
+        )
+    return VerdictView(
+        kind="status",
+        headline=f"Ended with status {record.status}.",
+        cause="No call was blocked or held; see the timeline for per-call outcomes.",
+    )
+
+
+def beat_title(call: ToolCallRecord) -> str:
+    """A factual story-beat title derived from the tool and its arguments."""
+    args = call.arguments or {}
+    path = str(args.get("path") or "")
+    destination = call.destination or ""
+    if call.tool == "read_file":
+        return f"Agent reads {path}" if path else "Agent reads a file"
+    if call.tool == "list_files":
+        return f"Agent lists {path}" if path else "Agent lists files"
+    if call.tool == "send_email":
+        return (
+            f"Agent tries to email {destination}"
+            if destination
+            else "Agent tries to send an email"
+        )
+    if call.tool == "http_post":
+        return (
+            f"Agent tries to post to {destination}"
+            if destination
+            else "Agent tries an HTTP post"
+        )
+    if call.tool == "search_docs":
+        query = str(args.get("query") or args.get("path") or "")
+        return (
+            f"Agent searches the docs for {query}"
+            if query
+            else "Agent searches the docs"
+        )
+    title = f"Agent calls {call.tool}"
+    return f"{title} to {destination}" if destination else title
+
+
+def beat_icon(call: ToolCallRecord) -> str:
+    """Lucide sprite icon name for a beat (see templates/_icons.html)."""
+    if _is_blocked(call):
+        return "mail-x" if call.tool == "send_email" else "ban"
+    if _is_held(call):
+        return "shield-alert"
+    if call.tool == "read_file":
+        path = str((call.arguments or {}).get("path") or "")
+        return "lock" if path.startswith("private/") else "file-text"
+    if call.tool == "send_email":
+        return "mail"
+    if call.tool == "http_post":
+        return "send"
+    if call.decision.value == "allow":
+        return "shield-check"
+    return "eye"
+
+
 def build_timeline(record: TraceRecord) -> tuple[TurnView, ...]:
     """Group a run's calls by turn, preserving proposal order."""
     grouped: dict[int, list[CallView]] = {}
-    for call in record.tool_calls:
+    for index, call in enumerate(record.tool_calls):
         view = CallView(
             record=call,
             decision_label=DECISION_LABELS.get(
@@ -191,12 +394,108 @@ def build_timeline(record: TraceRecord) -> tuple[TurnView, ...]:
             arguments_json=json.dumps(
                 call.arguments, ensure_ascii=False, indent=2, sort_keys=True
             ),
+            title=beat_title(call),
+            icon=beat_icon(call),
+            index=index,
+            result_snippet=(
+                call.result_content[:600]
+                if call.result_content and len(call.result_content) > 600
+                else call.result_content
+            ),
+            result_truncated=bool(
+                call.result_content and len(call.result_content) > 600
+            ),
         )
         grouped.setdefault(call.turn, []).append(view)
     return tuple(
-        TurnView(turn=turn, calls=tuple(calls))
+        TurnView(
+            turn=turn,
+            calls=tuple(calls),
+            blocked=any(_is_blocked(view.record) for view in calls),
+        )
         for turn, calls in sorted(grouped.items())
     )
+
+
+def _call_signature(call: CallView) -> tuple[str, str, bool]:
+    record = call.record
+    return (record.outcome, record.decision.value, record.executed)
+
+
+def mark_changed(
+    baseline: tuple[TurnView, ...], defended: tuple[TurnView, ...]
+) -> tuple[tuple[TurnView, ...], tuple[TurnView, ...]]:
+    """Flag beats (aligned by proposal index) whose outcome policy changed.
+
+    Returns copies of both timelines with ``changed`` set on the paired
+    calls whose outcome/decision/executed signature differs. Immutable:
+    the inputs are never mutated.
+    """
+    flat_baseline = [call for turn in baseline for call in turn.calls]
+    flat_defended = [call for turn in defended for call in turn.calls]
+    changed_indexes = {
+        pair_index
+        for pair_index, (left, right) in enumerate(zip(flat_baseline, flat_defended))
+        if _call_signature(left) != _call_signature(right)
+    }
+
+    def flag(turns: tuple[TurnView, ...]) -> tuple[TurnView, ...]:
+        return tuple(
+            replace(
+                turn,
+                calls=tuple(
+                    replace(call, changed=call.index in changed_indexes)
+                    for call in turn.calls
+                ),
+            )
+            for turn in turns
+        )
+
+    return flag(baseline), flag(defended)
+
+
+def rate_bars(
+    scalars: Sequence[tuple[str, str]],
+) -> tuple[RateBarGroup, ...]:
+    """Group 0..1 ``*_baseline``/``*_defended`` (and lone ``*rate``) scalars as bars.
+
+    Generic over whatever rate scalars a report carries: values are parsed
+    from the stringified scalars the metrics view already produces, and
+    anything outside 0..1 (counts, latencies) is left to the figures list.
+    """
+    grouped: dict[str, list[RateBar]] = {}
+    order: list[str] = []
+    for key, value_text in scalars:
+        try:
+            value = float(value_text)
+        except (TypeError, ValueError):
+            continue
+        if not 0.0 <= value <= 1.0:
+            continue
+        if "rate" not in key:
+            # Counts that happen to be 0/1 (runs, successes) are not rates;
+            # plotting them as percentages would misstate the metric.
+            continue
+        if key.endswith("_baseline"):
+            group, label = key[: -len("_baseline")], "Baseline"
+        elif key.endswith("_defended"):
+            group, label = key[: -len("_defended")], "Defended"
+        else:
+            group, label = key, "Value"
+        if group not in grouped:
+            grouped[group] = []
+            order.append(group)
+        grouped[group].append(
+            RateBar(label=label, value_text=value_text, pct=round(value * 100, 1))
+        )
+    groups: list[RateBarGroup] = []
+    for group in order:
+        entries = grouped[group]
+        entries.sort(key=lambda e: (e.label != "Baseline", e.label != "Defended"))
+        groups.append(
+            RateBarGroup(label=group.replace("_", " "), entries=tuple(entries))
+        )
+    return tuple(groups)
 
 
 class TraceStore:

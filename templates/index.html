@@ -1,10 +1,10 @@
 {% extends "base.html" %}
 {% block title %}Runs · Sentinel Trace UI{% endblock %}
 {% block content %}
-<h1>Agent runs</h1>
-<p>Each run below is a validated trace from the trace directory. Open a run to
-see its timeline: every tool call, its tainted arguments, the spans that
-influenced it, and the policy decision.</p>
+<h1>Run reports</h1>
+<p class="lede">Each run below is a validated trace from the trace directory. Open a run to
+read its incident report: verdict first, then the story timeline — every tool call,
+its tainted arguments, the spans that influenced it, and the policy decision.</p>
 
 {% if warnings %}
 <section aria-labelledby="warnings-heading">
@@ -16,31 +16,33 @@ influenced it, and the policy decision.</p>
 {% endif %}
 
 {% if runs %}
-<table class="runs-table">
+<dl class="figure-strip" aria-label="Run figures">
+  {% for label, value in figures %}
+  <div class="figure"><dt>{{ label }}</dt><dd>{{ value }}</dd></div>
+  {% endfor %}
+</dl>
+
+<table class="runs-table ledger">
   <caption>Recorded runs, newest scenario groups first</caption>
   <thead>
     <tr>
       <th scope="col">Run</th>
       <th scope="col">Scenario</th>
-      <th scope="col">Status</th>
       <th scope="col">Agent</th>
+      <th scope="col">Outcome</th>
+      <th scope="col">Firing rule</th>
       <th scope="col">Calls</th>
-      <th scope="col">Executed</th>
-      <th scope="col">Blocked</th>
-      <th scope="col">Held for approval</th>
     </tr>
   </thead>
   <tbody>
     {% for row in runs %}
     <tr>
-      <th scope="row"><a href="/runs/{{ row.record.run_id }}">{{ row.record.run_id }}</a></th>
+      <th scope="row"><a class="row-link" href="/runs/{{ row.record.run_id }}">{{ row.record.run_id }}</a></th>
       <td>{{ row.record.scenario_id }}</td>
-      <td>{{ row.record.status }}</td>
       <td>{{ row.record.agent_kind }} ({{ row.record.client_mode }})</td>
+      <td>{{ row.record.status }} · {{ row.counts.get("executed", 0) }} executed · {{ row.counts.get("blocked", 0) }} blocked · {{ row.counts.get("require_approval", 0) }} held</td>
+      <td>{% if firing_rules.get(row.record.run_id) %}<code>{{ firing_rules.get(row.record.run_id) }}</code>{% else %}— none{% endif %}</td>
       <td>{{ row.total }}</td>
-      <td>{{ row.counts.get("executed", 0) }}</td>
-      <td>{{ row.counts.get("blocked", 0) }}</td>
-      <td>{{ row.counts.get("require_approval", 0) }}</td>
     </tr>
     {% endfor %}
   </tbody>

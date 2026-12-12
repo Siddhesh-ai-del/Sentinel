@@ -35,27 +35,8 @@
 {% endif %}
 
 {% if baseline or defended %}
-<div class="compare-grid">
-  <section class="compare-pane" aria-labelledby="baseline-heading">
-    <h2 id="baseline-heading">Baseline (no defenses)</h2>
-    {% if baseline %}
-    {% with record=baseline, counts=baseline_counts, turns=baseline_timeline %}
-    {% include "_run_summary.html" %}
-    {% endwith %}
-    {% else %}
-    <p>No baseline run selected or found.</p>
-    {% endif %}
-  </section>
-  <section class="compare-pane" aria-labelledby="defended-heading">
-    <h2 id="defended-heading">Defended (policy enforced)</h2>
-    {% if defended %}
-    {% with record=defended, counts=defended_counts, turns=defended_timeline %}
-    {% include "_run_summary.html" %}
-    {% endwith %}
-    {% else %}
-    <p>No defended run selected or found.</p>
-    {% endif %}
-  </section>
+<div id="compare-region">
+{% include "_compare_region.html" %}
 </div>
 {% elif runs %}
 <p>Select a baseline run and a defended run above, then choose

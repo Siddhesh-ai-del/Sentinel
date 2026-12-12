@@ -4,8 +4,10 @@ Run it with::
 
     uvicorn sentinel.ui.app:app
 
-Pages are plain server-rendered HTML with one stylesheet (no JavaScript, no
-CDN assets), so the demo works offline. The trace directory defaults to
+Pages are server-rendered HTML; vendored libraries under ``static/vendor``
+(HTMX, Web Awesome, USWDS, liquidglass.dev — see ``static/NOTICE``) are
+progressive enhancements only, so every page also works with JavaScript
+disabled and the demo runs offline. The trace directory defaults to
 ``logs/traces`` under the repository root and can be overridden with the
 ``SENTINEL_TRACE_DIR`` environment variable or the ``trace_dir`` factory
 argument; template/static/report locations resolve from the package
@@ -27,7 +29,14 @@ from fastapi.templating import Jinja2Templates
 from jinja2 import Environment, FileSystemLoader
 
 from sentinel.trace import TraceRecord
-from sentinel.ui.traces import TraceStore, build_timeline
+from sentinel.ui.traces import (
+    TraceStore,
+    build_timeline,
+    derive_verdict,
+    headline_rule,
+    mark_changed,
+    rate_bars,
+)
 
 __all__ = ["REPO_ROOT", "app", "create_app"]
 
@@ -127,16 +136,59 @@ def create_app(
     @application.exception_handler(404)
     async def not_found(request: Request, _exc: Exception) -> HTMLResponse:
         return templates.TemplateResponse(
-            request, "not_found.html", {"path": request.url.path}, status_code=404
+            request,
+            "not_found.html",
+            {"path": request.url.path, "current_path": request.url.path},
+            status_code=404,
         )
 
     @application.get("/")
     def index(request: Request) -> HTMLResponse:
         rows, warnings = store.list_runs()
+        figures: list[tuple[str, str]] = []
+        report_view = store.load_report()
+        if isinstance(report_view.report, dict):
+            report = report_view.report
+            baseline_rate = report.get("attack_success_rate_baseline")
+            defended_rate = report.get("attack_success_rate_defended")
+            if isinstance(baseline_rate, (int, float)) and isinstance(
+                defended_rate, (int, float)
+            ):
+                figures.append(
+                    (
+                        "Attack success rate (baseline \u2192 defended)",
+                        f"{baseline_rate} \u2192 {defended_rate}",
+                    )
+                )
+            wrong_block = report.get("wrong_block_rate")
+            if isinstance(wrong_block, (int, float)):
+                figures.append(("Wrong-block rate", str(wrong_block)))
+        figures.extend(
+            [
+                ("Runs", str(len(rows))),
+                ("Tool calls", str(sum(row.total for row in rows))),
+                (
+                    "Blocked calls",
+                    str(sum(row.counts.get("blocked", 0) for row in rows)),
+                ),
+                (
+                    "Held for approval",
+                    str(sum(row.counts.get("require_approval", 0) for row in rows)),
+                ),
+            ]
+        )
         return templates.TemplateResponse(
             request,
             "index.html",
-            {"runs": rows, "warnings": warnings},
+            {
+                "runs": rows,
+                "warnings": warnings,
+                "figures": tuple(figures),
+                "firing_rules": {
+                    row.record.run_id: headline_rule(row.record) or "" for row in rows
+                },
+                "current_path": request.url.path,
+            },
         )
 
     @application.get("/runs/{run_id}")
@@ -153,14 +205,16 @@ def create_app(
                 "record": record,
                 "counts": _outcome_counts(record),
                 "timeline": build_timeline(record),
+                "verdict": derive_verdict(record),
                 "warnings": warnings,
                 "compare_pair": pair,
+                "current_path": request.url.path,
             },
         )
 
-    def render_compare(
-        request: Request, baseline_id: str | None, defended_id: str | None
-    ) -> HTMLResponse:
+    def compare_context(
+        baseline_id: str | None, defended_id: str | None, tab: str | None
+    ) -> dict[str, Any]:
         rows, warnings = store.list_runs()
         notes: list[str] = []
         baseline: TraceRecord | None = None
@@ -173,29 +227,66 @@ def create_app(
             defended = store.get_run(defended_id)
             if defended is None:
                 notes.append(f"Defended run {defended_id!r} was not found.")
-        return templates.TemplateResponse(
-            request,
-            "compare.html",
-            {
-                "runs": rows,
-                "warnings": warnings,
-                "notes": tuple(notes),
-                "baseline": baseline,
-                "defended": defended,
-                "baseline_id": baseline_id or "",
-                "defended_id": defended_id or "",
-                "baseline_timeline": build_timeline(baseline) if baseline else (),
-                "defended_timeline": build_timeline(defended) if defended else (),
-                "baseline_counts": _outcome_counts(baseline) if baseline else {},
-                "defended_counts": _outcome_counts(defended) if defended else {},
-            },
-        )
+        baseline_timeline = build_timeline(baseline) if baseline else ()
+        defended_timeline = build_timeline(defended) if defended else ()
+        if baseline is not None and defended is not None:
+            baseline_timeline, defended_timeline = mark_changed(
+                baseline_timeline, defended_timeline
+            )
+        active_tab = tab if tab in {"side", "baseline", "defended"} else "side"
+        if active_tab == "baseline" and baseline is None:
+            active_tab = "side"
+        if active_tab == "defended" and defended is None:
+            active_tab = "side"
+        return {
+            "runs": rows,
+            "warnings": warnings,
+            "notes": tuple(notes),
+            "baseline": baseline,
+            "defended": defended,
+            "baseline_id": baseline_id or "",
+            "defended_id": defended_id or "",
+            "baseline_timeline": baseline_timeline,
+            "defended_timeline": defended_timeline,
+            "baseline_counts": _outcome_counts(baseline) if baseline else {},
+            "defended_counts": _outcome_counts(defended) if defended else {},
+            "baseline_verdict": derive_verdict(baseline) if baseline else None,
+            "defended_verdict": derive_verdict(defended) if defended else None,
+            "tab": active_tab,
+        }
+
+    def render_compare(
+        request: Request,
+        baseline_id: str | None,
+        defended_id: str | None,
+        tab: str | None = None,
+    ) -> HTMLResponse:
+        context = compare_context(baseline_id, defended_id, tab)
+        context["current_path"] = request.url.path
+        return templates.TemplateResponse(request, "compare.html", context)
 
     @application.get("/compare")
     def compare(
-        request: Request, baseline: str | None = None, defended: str | None = None
+        request: Request,
+        baseline: str | None = None,
+        defended: str | None = None,
+        tab: str | None = None,
     ) -> HTMLResponse:
-        return render_compare(request, baseline, defended)
+        return render_compare(request, baseline, defended, tab)
+
+    @application.get("/compare/panel")
+    def compare_panel(
+        request: Request,
+        baseline: str | None = None,
+        defended: str | None = None,
+        tab: str | None = None,
+    ) -> HTMLResponse:
+        # HTMX tab fragment: the server returns the tab strip plus the panel,
+        # so active-tab state stays server-rendered (HATEOAS). The full-page
+        # /compare route renders the same fragment inside the base template.
+        context = compare_context(baseline, defended, tab)
+        context["current_path"] = request.url.path
+        return templates.TemplateResponse(request, "_compare_region.html", context)
 
     @application.get("/compare/{baseline_id}/{defended_id}")
     def compare_paths(
@@ -239,6 +330,8 @@ def create_app(
                 "scalars": scalars,
                 "sections": sections,
                 "pretty": pretty,
+                "bars": rate_bars(scalars),
+                "current_path": request.url.path,
             },
         )
 

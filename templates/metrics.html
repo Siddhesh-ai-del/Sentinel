@@ -18,28 +18,48 @@
 </section>
 {% else %}
 <p>From <code>{{ source_label }}</code> in the trace directory:</p>
-{% if scalars %}
-<table class="runs-table">
-  <caption>Headline metrics</caption>
-  <thead>
-    <tr><th scope="col">Metric</th><th scope="col">Value</th></tr>
-  </thead>
-  <tbody>
-    {% for key, value in scalars %}
-    <tr><th scope="row">{{ key }}</th><td>{{ value }}</td></tr>
+
+{% if bars %}
+<section aria-labelledby="bars-heading">
+  <h2 id="bars-heading">Rates</h2>
+  {% for group in bars %}
+  <div class="rate-group">
+    <h3 class="rate-group-label">{{ group.label }}</h3>
+    {% for entry in group.entries %}
+    <div class="rate-row">
+      <span class="rate-row-label">{{ entry.label }}</span>
+      <span class="rate-track" role="img" aria-label="{{ group.label }} {{ entry.label }}: {{ entry.value_text }}"><span class="rate-fill rate-fill--{{ entry.label | lower }}" style="width: {{ '%.1f' | format(entry.pct) }}%"></span></span>
+      <span class="rate-value">{{ entry.value_text }}</span>
+    </div>
     {% endfor %}
-  </tbody>
-</table>
+  </div>
+  {% endfor %}
+</section>
+{% endif %}
+
+{% if scalars %}
+<section aria-labelledby="figures-heading">
+  <h2 id="figures-heading">Figures</h2>
+  <dl class="figure-list">
+    {% for key, value in scalars %}
+    <div class="figure-row"><dt><code>{{ key }}</code></dt><dd>{{ value }}</dd></div>
+    {% endfor %}
+  </dl>
+</section>
 {% endif %}
 {% for key, pretty_section in sections %}
 <section aria-labelledby="section-{{ loop.index }}">
   <h2 id="section-{{ loop.index }}">{{ key }}</h2>
-  <pre class="raw-args">{{ pretty_section }}</pre>
+  {% if key == "provenance" %}
+  <p class="legend-text">Where these numbers came from: agent, policy, fixtures, and timing method.</p>
+  {% endif %}
+  <wa-details summary="{{ key }}">
+    <pre class="raw-args">{{ pretty_section }}</pre>
+  </wa-details>
 </section>
 {% endfor %}
-<details>
-  <summary>Full report JSON</summary>
+<wa-details summary="Full report JSON">
   <pre class="raw-args">{{ pretty }}</pre>
-</details>
+</wa-details>
 {% endif %}
 {% endblock %}
