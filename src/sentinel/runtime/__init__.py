@@ -6,7 +6,7 @@ Public surface
 - :class:`Dispatcher` / :class:`DispatchRecord` / :class:`DispatchOutcome`
 - :class:`Cassette` / :class:`ReplayClient` / :class:`RecordingClient`
 - :class:`ScriptedClient` / :class:`ScriptedTurn` / :class:`ScriptedCall`
-- :class:`OllamaClient` / :class:`LLMClient`
+- :class:`LlamaCppClient` (alias ``OllamaClient``) / :class:`LLMClient`
 - :class:`Scenario` / :data:`SCENARIOS`
 - :func:`build_dispatcher` / :func:`run_scenario` / :class:`RunMode`
 """
@@ -51,6 +51,7 @@ from sentinel.runtime.llm import (
     DEFAULT_SEED,
     DEFAULT_TEMPERATURE,
     LLMClient,
+    LlamaCppClient,
     OllamaClient,
 )
 from sentinel.runtime.messages import (
@@ -109,6 +110,7 @@ __all__ = [
     "LLMClient",
     "LLMRequest",
     "LLMResponse",
+    "LlamaCppClient",
     "ManifestLabeler",
     "OllamaClient",
     "RecordingClient",
