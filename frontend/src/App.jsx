@@ -23,17 +23,18 @@ export default function App() {
         Skip to content
       </a>
       <div className="relative flex min-h-screen flex-col">
-        {/* Colour field behind the glass so refraction has something to bend */}
+        {/* Soft colour washes behind the glass; the graph-paper canvas on
+            <body> shows through so the frozen blur has the grid to bend. */}
         <div
           aria-hidden="true"
           className="pointer-events-none fixed inset-0"
           style={{
             background:
-              "radial-gradient(900px 520px at 12% -6%, rgba(250,204,21,0.30), transparent 60%), radial-gradient(1000px 620px at 88% 4%, rgba(96,165,250,0.26), transparent 62%), radial-gradient(820px 560px at 55% 108%, rgba(248,113,113,0.22), transparent 60%), #faf9f6",
+              "radial-gradient(900px 520px at 12% -6%, rgba(250,204,21,0.16), transparent 60%), radial-gradient(1000px 620px at 88% 4%, rgba(96,165,250,0.14), transparent 62%), radial-gradient(820px 560px at 55% 108%, rgba(248,113,113,0.12), transparent 60%)",
           }}
         />
         <Masthead />
-        <main id="main-content" className="relative mx-auto w-full max-w-none flex-1 px-6 pt-8 pb-16 lg:px-14">
+        <main id="main-content" className="relative mx-auto w-full max-w-[1600px] flex-1 px-4 pt-8 pb-16 sm:px-6 lg:px-10">
           <ScrollToTop />
           <Routes>
             <Route path="/" element={<HomePage />} />

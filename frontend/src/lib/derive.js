@@ -315,6 +315,17 @@ export function extractFigures(report) {
   };
 }
 
+// A trace-shaped view over the turns streamed so far (live RunStage).
+// BeatTimeline/getDispatches/summarizeTrace all read `turns`, so partial
+// turn lists render incrementally with the exact report semantics.
+export function partialTrace(turns, { scenario_id = "custom", status = "running" } = {}) {
+  return {
+    scenario_id,
+    status,
+    turns: [...(turns ?? [])],
+  };
+}
+
 export function summarizeTrace(trace) {
   const calls = getDispatches(trace);
   const counts = {};

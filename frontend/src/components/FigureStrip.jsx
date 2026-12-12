@@ -1,13 +1,13 @@
 import { formatMs, formatRate } from "../lib/derive.js";
 
-function Figure({ value, label, note, tone = "text-ink" }) {
+function Figure({ value, label, note, tone = "text-text" }) {
   return (
     <div className="px-5 py-5 first:pl-0">
       <p className={`font-serif text-4xl leading-none font-semibold tracking-tight ${tone}`}>
         {value}
       </p>
-      <p className="mt-2 text-[11px] font-bold tracking-widest text-muted uppercase">{label}</p>
-      {note ? <p className="mt-1 text-xs text-muted">{note}</p> : null}
+      <p className="mt-2 text-[11px] font-bold tracking-widest text-text-muted uppercase">{label}</p>
+      {note ? <p className="mt-1 text-xs text-text-muted">{note}</p> : null}
     </div>
   );
 }
@@ -20,8 +20,8 @@ export default function FigureStrip({ figures }) {
       ? `${figures.legitCompletedRuns} of ${figures.legitRunsDefended} defended legitimate runs`
       : undefined;
   return (
-    <section aria-label="Evaluation figures" className="border-y border-hairline">
-      <div className="grid grid-cols-2 divide-x divide-hairline lg:grid-cols-5">
+    <section aria-label="Evaluation figures" className="border-y border-border-subtle">
+      <div className="grid grid-cols-2 divide-x divide-border-subtle lg:grid-cols-5">
         <Figure
           value={
             figures.asrBaseline != null && figures.asrDefended != null
@@ -45,7 +45,7 @@ export default function FigureStrip({ figures }) {
           value={figures.legitCompletedRuns ?? "—"}
           label="Legitimate completed"
           note={legitNote}
-          tone="text-allow-ink"
+          tone="text-status-allow-solid"
         />
         <Figure
           value={figures.runsTotal ?? "—"}

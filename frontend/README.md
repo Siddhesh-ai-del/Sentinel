@@ -16,8 +16,11 @@ npm run build     # vite build --mode production -> dist/ (VITE_API_BASE=/api)
 `npm run build` always produces the **API-backed** bundle: the script pins
 `--mode production` and `.env.production` bakes `VITE_API_BASE=/api`, so the
 app calls `GET /api/runs`, `GET /api/runs/{id}` and `GET /api/report` on the
-Sentinel server. Commit the rebuilt `dist/` (FastAPI serves it directly;
-`frontend/node_modules/` is gitignored, `dist/` is tracked).
+Sentinel server, and the Control Room workspace can execute live runs:
+`POST /api/runs` (202; 409 busy, 422 field errors, 503 live-model
+unavailable), `GET /api/runs/{id}/events` (SSE `beat`/`done`/`error`), and
+`POST /api/runs/{id}/cancel`. Commit the rebuilt `dist/` (FastAPI serves it
+directly; `frontend/node_modules/` is gitignored, `dist/` is tracked).
 
 ## Run / develop
 
@@ -52,6 +55,20 @@ shapes, copied from real scripted traces by `scripts/build-data.py`;
 All verdicts, beats and segments are derived in the browser from those
 JSONs by `src/lib/derive.js`, mirroring the Python semantics in
 `src/sentinel/ui/traces.py` (blocked > held > baseline > completed).
+
+## Control Room workspace
+
+`/` is the operate-a-run workspace (composer + live stage + verdict rail +
+ledger). Live runs go through `startRun` / `subscribeRunEvents` /
+`cancelRun` in `src/api/client.js`; streamed beats are TurnRecord dicts fed
+incrementally into the same `BeatTimeline`/`EvidencePanel` derivation as
+reports, and on `done` the rail refetches the canonical trace via
+`getRun(id)`. In bundled mode (no `VITE_API_BASE`) there is no run backend:
+the composer shows "Run execution needs the Sentinel backend — showing
+recorded traces" and RUN is disabled, while ledger/reports still render
+from the bundled fixtures. Motion tokens/springs live in `src/lib/motion.js`
+(`useSafeMotion` honors `prefers-reduced-motion`: opacity-only entrances,
+no transforms).
 
 ## Stack & credits
 

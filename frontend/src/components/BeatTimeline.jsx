@@ -1,4 +1,5 @@
-import { motion, useReducedMotion } from "motion/react";
+import { motion } from "motion/react";
+import { useSafeMotion } from "../lib/motion.js";
 import {
   ArrowRightLeft,
   Ban,
@@ -36,7 +37,7 @@ const ICONS = {
   eye: Eye,
 };
 
-function Beat({ dispatch, index, changed }) {
+function Beat({ dispatch, index, changed, variants }) {
   const Icon = ICONS[beatIcon(dispatch)] ?? Eye;
   const blocked = isBlocked(dispatch);
   const held = isHeld(dispatch);
@@ -44,10 +45,7 @@ function Beat({ dispatch, index, changed }) {
   const ctx = dispatch.context ?? {};
   return (
     <motion.article
-      variants={{
-        hidden: { opacity: 0, y: 18 },
-        show: { opacity: 1, y: 0, transition: { duration: 0.35, ease: "easeOut" } },
-      }}
+      variants={variants}
       className={`relative rounded-3xl border bg-panel p-5 shadow-[0_18px_45px_-20px_rgba(26,29,33,0.28)] sm:p-6 ${
         changed ? "border-hold-ink/50 ring-2 ring-hold-ink/20" : "border-hairline"
       }`}
@@ -139,15 +137,23 @@ function Beat({ dispatch, index, changed }) {
   );
 }
 
-export default function BeatTimeline({ trace, changed = null, headingId = "timeline-heading" }) {
-  const reduceMotion = useReducedMotion();
+export default function BeatTimeline({
+  trace,
+  changed = null,
+  headingId = "timeline-heading",
+  headingLevel = "h2",
+  headingText = "What happened",
+  headingClassName = "font-serif text-3xl font-semibold tracking-tight",
+}) {
+  const { reduceMotion, beat, staggerChildren } = useSafeMotion();
   const dispatches = getDispatches(trace);
+  const Heading = headingLevel;
   return (
     <section aria-labelledby={headingId}>
       <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
-        <h2 id={headingId} className="font-serif text-3xl font-semibold tracking-tight">
-          What happened
-        </h2>
+        <Heading id={headingId} className={headingClassName}>
+          {headingText}
+        </Heading>
         <p className="font-mono text-xs text-muted">
           {dispatches.length} beat{dispatches.length === 1 ? "" : "s"} · grouped by turn
         </p>
@@ -162,7 +168,7 @@ export default function BeatTimeline({ trace, changed = null, headingId = "timel
           animate="show"
           variants={{
             hidden: {},
-            show: { transition: { staggerChildren: reduceMotion ? 0 : 0.09 } },
+            show: { transition: { staggerChildren } },
           }}
           className="relative space-y-5 before:absolute before:top-6 before:bottom-6 before:left-[23px] before:w-px before:bg-ink/15 sm:before:left-[29px]"
         >
@@ -172,6 +178,7 @@ export default function BeatTimeline({ trace, changed = null, headingId = "timel
               dispatch={d}
               index={i}
               changed={changed?.has(i) ?? false}
+              variants={beat}
             />
           ))}
         </motion.div>

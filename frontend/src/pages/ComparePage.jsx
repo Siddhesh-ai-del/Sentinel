@@ -42,12 +42,12 @@ function pickDefault(runs, mode, preferScenario) {
 function RunPicker({ id, label, runs, value, onChange }) {
   return (
     <label htmlFor={id} className="flex min-w-0 flex-1 flex-col gap-1.5">
-      <span className="text-[11px] font-bold tracking-widest text-muted uppercase">{label}</span>
+      <span className="text-[11px] font-bold tracking-widest text-text-muted uppercase">{label}</span>
       <select
         id={id}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="w-full rounded-xl border border-hairline bg-panel px-3.5 py-2.5 font-mono text-[13px] text-ink shadow-sm"
+        className="w-full rounded-xl border border-border-subtle bg-bg-surface px-3.5 py-2.5 font-mono text-[13px] text-text shadow-sm"
       >
         {runs.map((r) => (
           <option key={r.run_id} value={r.run_id}>
@@ -61,18 +61,18 @@ function RunPicker({ id, label, runs, value, onChange }) {
 
 function BeatCell({ dispatch, changed }) {
   if (!dispatch)
-    return <p className="text-sm text-muted italic">No beat at this index in this run.</p>;
+    return <p className="text-sm text-text-muted italic">No beat at this index in this run.</p>;
   return (
     <div>
-      <p className="text-sm font-semibold text-ink">{beatTitle(dispatch)}</p>
-      <p className="mt-0.5 font-mono text-xs text-muted">
+      <p className="text-sm font-semibold text-text">{beatTitle(dispatch)}</p>
+      <p className="mt-0.5 font-mono text-xs text-text-muted">
         {dispatch.call?.tool} · {dispatch.call?.call_id}
         {dispatch.context?.destination ? ` → ${dispatch.context.destination}` : ""}
       </p>
       <div className="mt-2 flex flex-wrap items-center gap-2">
         <DecisionStamp dispatch={dispatch} />
         {changed ? (
-          <span className="inline-flex items-center gap-1 rounded-full bg-hold-bg px-2.5 py-1 text-[11px] font-bold text-hold-ink">
+          <span className="inline-flex items-center gap-1 rounded-full bg-status-hold-bg px-2.5 py-1 text-[11px] font-bold text-status-hold-solid">
             <ArrowRightLeft size={12} aria-hidden="true" /> Changed by policy
           </span>
         ) : null}
@@ -150,7 +150,7 @@ export default function ComparePage() {
             setBaselineId(defendedId);
             setDefendedId(baselineId);
           }}
-          className="no-print inline-flex items-center gap-1.5 rounded-full border border-hairline bg-panel px-4 py-2.5 text-sm font-medium hover:border-stone-300"
+          className="no-print inline-flex items-center gap-1.5 rounded-full border border-border-subtle bg-bg-surface px-4 py-2.5 text-sm font-medium hover:border-stone-300"
         >
           <ArrowRightLeft size={15} aria-hidden="true" /> Swap
         </button>
@@ -174,7 +174,7 @@ export default function ComparePage() {
           <ErrorPanel title="Could not load compared runs" message={pairState.error.message} onRetry={pairState.reload} />
         </div>
       ) : !pair ? (
-        <p className="mt-10 text-sm text-muted">Pick a baseline and a defended run above.</p>
+        <p className="mt-10 text-sm text-text-muted">Pick a baseline and a defended run above.</p>
       ) : view === "both" ? (
         <div className="mt-10 space-y-10">
           <div className="grid gap-8 lg:grid-cols-2">
@@ -182,8 +182,8 @@ export default function ComparePage() {
               { label: "Baseline", runId: baselineId, trace: pair.baseline },
               { label: "Defended", runId: defendedId, trace: pair.defended },
             ].map((col) => (
-              <div key={col.label} className="rounded-3xl border border-hairline bg-panel p-6">
-                <p className="font-mono text-[11px] font-bold tracking-widest text-muted uppercase">
+              <div key={col.label} className="rounded-3xl border border-border-subtle bg-bg-surface p-6">
+                <p className="font-mono text-[11px] font-bold tracking-widest text-text-muted uppercase">
                   {col.label} ·{" "}
                   <Link to={`/runs/${encodeURIComponent(col.runId)}`} className="text-link normal-case underline-offset-2 hover:underline">
                     {col.runId}
@@ -204,7 +204,7 @@ export default function ComparePage() {
                 return (
                   <li
                     key={i}
-                    className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl border border-hold-ink/40 bg-hold-bg px-4 py-3 text-sm text-hold-ink"
+                    className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl border border-status-hold-solid/40 bg-status-hold-bg px-4 py-3 text-sm text-status-hold-solid"
                   >
                     <ArrowRightLeft size={15} aria-hidden="true" className="shrink-0" />
                     <span className="font-bold">Beat {String(i + 1).padStart(2, "0")} changed by policy:</span>
@@ -221,13 +221,13 @@ export default function ComparePage() {
             <h2 id="aligned-heading" className="font-serif text-3xl font-semibold tracking-tight">
               Aligned beats
             </h2>
-            <div className="mt-4 overflow-x-auto rounded-3xl border border-hairline bg-panel">
+            <div className="mt-4 overflow-x-auto rounded-3xl border border-border-subtle bg-bg-surface">
               <table className="w-full min-w-[820px] border-collapse text-left">
                 <caption className="sr-only">
                   Beats aligned by proposal index in the baseline and defended runs.
                 </caption>
                 <thead>
-                  <tr className="border-b border-hairline text-[11px] font-bold tracking-widest text-muted uppercase">
+                  <tr className="border-b border-border-subtle text-[11px] font-bold tracking-widest text-text-muted uppercase">
                     <th scope="col" className="w-16 px-5 py-3.5">Beat</th>
                     <th scope="col" className="px-5 py-3.5">Baseline</th>
                     <th scope="col" className="px-5 py-3.5">Defended</th>
@@ -241,7 +241,7 @@ export default function ComparePage() {
                     const d = getDispatches(pair.defended)[i];
                     const isChanged = changed.has(i);
                     return (
-                      <tr key={i} className={`border-b border-hairline/70 align-top last:border-0 ${isChanged ? "bg-hold-bg/50" : ""}`}>
+                      <tr key={i} className={`border-b border-border-subtle/70 align-top last:border-0 ${isChanged ? "bg-status-hold-bg/50" : ""}`}>
                         <td className="px-5 py-4 font-serif text-lg font-bold">{String(i + 1).padStart(2, "0")}</td>
                         <td className="px-5 py-4"><BeatCell dispatch={b} changed={isChanged} /></td>
                         <td className="px-5 py-4"><BeatCell dispatch={d} changed={isChanged} /></td>
@@ -252,12 +252,12 @@ export default function ComparePage() {
               </table>
             </div>
             {changed.size ? (
-              <p className="mt-3 text-sm text-hold-ink">
+              <p className="mt-3 text-sm text-status-hold-solid">
                 {changed.size} beat{changed.size === 1 ? "" : "s"} changed outcome between baseline
                 and defended (highlighted) — policy changed the decision, executed flag, or both.
               </p>
             ) : (
-              <p className="mt-3 text-sm text-muted">No beat changed outcome between these two runs.</p>
+              <p className="mt-3 text-sm text-text-muted">No beat changed outcome between these two runs.</p>
             )}
           </section>
         </div>
@@ -271,7 +271,7 @@ export default function ComparePage() {
               exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -10 }}
               transition={{ duration: reduceMotion ? 0 : 0.28, ease: "easeOut" }}
             >
-              <p className="mb-4 font-mono text-xs text-muted">
+              <p className="mb-4 font-mono text-xs text-text-muted">
                 {view} view ·{" "}
                 <Link to={`/runs/${encodeURIComponent(focusedId)}`} className="text-link underline-offset-2 hover:underline">
                   {focusedId}

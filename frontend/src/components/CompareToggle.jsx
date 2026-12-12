@@ -3,7 +3,7 @@ import { motion, useReducedMotion } from "motion/react";
 
 // Segmented Baseline/Defended view toggle inside a samasante Glass capsule.
 // The active thumb is a motion layout animation; reduced-motion turns it off.
-export default function CompareToggle({ options, value, onChange, ariaLabel, idSuffix = "" }) {
+export default function CompareToggle({ options, value, onChange, ariaLabel, idSuffix = "", disabled = false }) {
   const reduceMotion = useReducedMotion();
   return (
     <div role="group" aria-label={ariaLabel}>
@@ -23,8 +23,9 @@ export default function CompareToggle({ options, value, onChange, ariaLabel, idS
                 key={opt.key}
                 type="button"
                 aria-pressed={active}
+                disabled={disabled}
                 onClick={() => onChange(opt.key)}
-                className={`relative rounded-full px-5 py-2.5 text-sm font-semibold whitespace-nowrap transition-colors ${
+                className={`relative rounded-full px-5 py-2.5 text-sm font-semibold whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
                   active ? "text-white" : "text-stone-700 hover:text-ink"
                 }`}
               >

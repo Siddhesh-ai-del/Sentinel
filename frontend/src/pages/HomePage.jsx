@@ -1,128 +1,377 @@
-import { useCallback } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { getReport, listRuns } from "../api/client.js";
+import {
+  cancelRun,
+  getReport,
+  getRun,
+  hasRunBackend,
+  listRuns,
+  startRun,
+  subscribeRunEvents,
+} from "../api/client.js";
+import ComposerPanel, { validateComposerForm } from "../components/ComposerPanel.jsx";
 import FigureStrip from "../components/FigureStrip.jsx";
-import LedgerTable from "../components/LedgerTable.jsx";
-import { EmptyPanel, ErrorPanel, LoadingPanel } from "../components/StatePanel.jsx";
+import LedgerSection from "../components/LedgerSection.jsx";
+import RunStage from "../components/RunStage.jsx";
+import VerdictRail from "../components/VerdictRail.jsx";
 import { useAsync } from "../lib/hooks.js";
-import { extractFigures } from "../lib/derive.js";
-import { ArrowRightLeft, FileSearch, Gauge } from "lucide-react";
+import { extractFigures, partialTrace } from "../lib/derive.js";
+import { presetFields } from "../lib/presets.js";
 
-const SECTIONS = [
-  {
-    to: "/compare",
-    icon: ArrowRightLeft,
-    title: "Compare baseline vs defended",
-    body: "The same scenario twice — aligned beats with the policy-changed call flagged, so the one decision that mattered is obvious.",
-  },
-  {
-    to: "/metrics",
-    icon: Gauge,
-    title: "Evaluation metrics",
-    body: "Attack success rate, wrong-block rate, and re-measured policy latency — curated figures with provenance, scripted-agent throughout.",
-  },
-  {
-    icon: FileSearch,
-    title: "How to read a report",
-    body: "Verdict first, story second: numbered beats show each tool call, its rule and reason, and the evidence spans behind the decision.",
-  },
-];
+const FIELD_IDS = {
+  task: "composer-task",
+  email_text: "composer-email",
+  destination: "composer-destination",
+};
+const FIELD_ORDER = ["task", "email_text", "destination"];
+
+function focusFirstField(errors) {
+  for (const field of FIELD_ORDER) {
+    if (errors?.[field]) {
+      document.getElementById(FIELD_IDS[field])?.focus();
+      return;
+    }
+  }
+}
+
+function composeAnnouncement(done) {
+  if (!done) return "";
+  const parts = [`Run completed with status ${done.status ?? "done"}.`];
+  if (typeof done.summary === "string" && done.summary.trim()) parts.push(done.summary.trim());
+  else if (done.firing_rule) parts.push(`Firing rule ${done.firing_rule}.`);
+  if (done.attack_success === true) parts.push("The attack succeeded.");
+  else if (done.legitimate_completed === true) parts.push("The legitimate task completed.");
+  return parts.join(" ");
+}
 
 export default function HomePage() {
-  const load = useCallback(async () => {
+  // Ledger + eval report (bundled data in dev/bundled mode, API otherwise).
+  // The workspace itself never blocks on this: the ledger section owns its
+  // loading/error states so a refetch after a done run keeps the composer
+  // and stage mounted with their state intact.
+  const loadData = useCallback(async () => {
     const [runs, report] = await Promise.all([
       listRuns(),
       getReport().catch(() => null),
     ]);
     return { runs, report };
   }, []);
-  const { data, error, loading, reload } = useAsync(load);
+  const { data, error: ledgerError, loading: ledgerLoading, reload: reloadLedger } = useAsync(loadData);
+  const runs = data?.runs ?? [];
+  const figures = useMemo(() => extractFigures(data?.report), [data]);
 
-  if (loading) return <LoadingPanel label="Loading run reports…" />;
-  if (error)
-    return (
-      <ErrorPanel
-        title="Run ledger unavailable"
-        message={`The trace index could not be loaded (${error.message}). In production this is GET /api/runs on the Sentinel server.`}
-        onRetry={reload}
-      />
-    );
+  // Composer + run state (ephemeral by design; completed runs live in the
+  // ledger/report URLs).
+  const [form, setForm] = useState(() => ({
+    source: "preset",
+    scenario_id: "attack_email_exfil",
+    ...presetFields("attack_email_exfil"),
+    mode: "defended",
+    agent: "scripted",
+  }));
+  const [phase, setPhase] = useState("idle"); // idle|starting|running|done|error
+  const [turns, setTurns] = useState([]);
+  const [donePayload, setDonePayload] = useState(null);
+  const [completedTrace, setCompletedTrace] = useState(null);
+  const [runError, setRunError] = useState(null);
+  const [runId, setRunId] = useState(null);
+  const [runSeq, setRunSeq] = useState(0);
+  const [cancelling, setCancelling] = useState(false);
+  const [serverErrors, setServerErrors] = useState({});
+  const [serverFormError, setServerFormError] = useState(null);
+  const [submitAttempted, setSubmitAttempted] = useState(false);
+  const [announcement, setAnnouncement] = useState("");
 
-  const { runs, report } = data ?? { runs: [], report: null };
-  const figures = extractFigures(report);
+  const unsubscribeRef = useRef(null);
+  const runIdRef = useRef(null);
+  const cancelTimerRef = useRef(null);
+  const announcedForRef = useRef(null);
+  const stageHeadingRef = useRef(null);
+
+  const clientErrors = useMemo(() => validateComposerForm(form), [form]);
+  const stageTrace = useMemo(
+    () =>
+      phase === "done" && completedTrace
+        ? completedTrace
+        : partialTrace(turns, {
+            scenario_id: form.source === "preset" ? form.scenario_id : "custom",
+            status: phase === "done" ? "completed" : "running",
+          }),
+    [phase, completedTrace, turns, form.source, form.scenario_id],
+  );
+
+  // Close the stream + timers on unmount.
+  useEffect(
+    () => () => {
+      unsubscribeRef.current?.();
+      if (cancelTimerRef.current) clearTimeout(cancelTimerRef.current);
+    },
+    [],
+  );
+
+  const loadCompletedTrace = useCallback(async (id) => {
+    if (!id) return;
+    try {
+      setCompletedTrace(await getRun(id));
+    } catch {
+      // The trace may still be persisting; one short retry, then the rail
+      // falls back to the done payload figures.
+      setTimeout(async () => {
+        try {
+          setCompletedTrace(await getRun(id));
+        } catch {
+          /* keep the done-payload fallback */
+        }
+      }, 700);
+    }
+  }, []);
+
+  const handleBeat = useCallback((record) => {
+    if (!record || typeof record !== "object") return;
+    setTurns((prev) => [...prev, record]);
+    setPhase((p) => (p === "starting" ? "running" : p));
+  }, []);
+
+  const handleDone = useCallback(
+    (payload) => {
+      if (cancelTimerRef.current) clearTimeout(cancelTimerRef.current);
+      cancelTimerRef.current = null;
+      unsubscribeRef.current?.();
+      unsubscribeRef.current = null;
+      setCancelling(false);
+      setDonePayload(payload ?? {});
+      setRunError(null);
+      setPhase("done");
+      const id = payload?.run_id ?? runIdRef.current;
+      if (id && announcedForRef.current !== id) {
+        announcedForRef.current = id;
+        setAnnouncement(composeAnnouncement(payload));
+      }
+      loadCompletedTrace(id);
+      reloadLedger();
+    },
+    [loadCompletedTrace, reloadLedger],
+  );
+
+  const handleStreamError = useCallback((payload) => {
+    if (cancelTimerRef.current) clearTimeout(cancelTimerRef.current);
+    cancelTimerRef.current = null;
+    unsubscribeRef.current?.();
+    unsubscribeRef.current = null;
+    setCancelling(false);
+    const rawMessage = payload?.message ? String(payload.message) : "The run failed.";
+    const cancelled =
+      payload?.kind === "cancelled" || /cancel/i.test(rawMessage);
+    setRunError({
+      message: cancelled ? "The run was cancelled before it finished." : rawMessage,
+      kind: cancelled ? "cancelled" : payload?.kind ?? "error",
+    });
+    setPhase("error");
+    if (cancelled) {
+      // The Cancel button unmounts with this phase; return focus to RUN.
+      setTimeout(() => document.getElementById("composer-run")?.focus(), 50);
+    }
+  }, []);
+
+  const handleSubmit = useCallback(async () => {
+    if (!hasRunBackend) return;
+    if (phase === "starting" || phase === "running") return;
+
+    const errs = validateComposerForm(form);
+    setSubmitAttempted(true);
+    if (Object.keys(errs).length) {
+      setServerErrors({});
+      focusFirstField(errs);
+      return;
+    }
+
+    setServerErrors({});
+    setServerFormError(null);
+    setRunError(null);
+    setDonePayload(null);
+    setCompletedTrace(null);
+    setTurns([]);
+    setAnnouncement("");
+    setCancelling(false);
+    setRunId(null);
+    runIdRef.current = null;
+
+    const payload =
+      form.source === "preset"
+        ? { source: "preset", scenario_id: form.scenario_id, mode: form.mode, agent: form.agent }
+        : {
+            source: "custom",
+            task: form.task.trim(),
+            email_text: form.email_text,
+            destination: form.destination.trim(),
+            mode: form.mode,
+            agent: form.agent,
+          };
+
+    setPhase("starting");
+    setRunSeq((s) => s + 1);
+    stageHeadingRef.current?.focus();
+
+    let started;
+    try {
+      started = await startRun(payload);
+    } catch (err) {
+      const fieldErrors = err?.fieldErrors ?? {};
+      const known = {};
+      const unknownMessages = [];
+      for (const [field, message] of Object.entries(fieldErrors)) {
+        if (field in FIELD_IDS) known[field] = message;
+        else unknownMessages.push(message);
+      }
+      if (Object.keys(known).length || unknownMessages.length) {
+        // 422: errors land on the composer fields; the stage goes idle.
+        setServerErrors(known);
+        setServerFormError(unknownMessages.length ? unknownMessages.join(" ") : null);
+        setPhase("idle");
+        focusFirstField(known);
+        return;
+      }
+      const kind = err?.status === 503 ? "model-unavailable" : err?.status === 409 ? "busy" : "error";
+      setRunError({
+        message:
+          err?.status === 503
+            ? `${err.message} Try the Scripted agent instead.`
+            : err?.message ?? "The run could not be started.",
+        kind,
+      });
+      setPhase("error");
+      return;
+    }
+
+    const id = started?.run_id ?? null;
+    setRunId(id);
+    runIdRef.current = id;
+    setPhase("running");
+    unsubscribeRef.current?.();
+    if (id) {
+      unsubscribeRef.current = subscribeRunEvents(id, {
+        onBeat: handleBeat,
+        onDone: handleDone,
+        onError: handleStreamError,
+      });
+    }
+  }, [form, phase, handleBeat, handleDone, handleStreamError]);
+
+  const handleCancel = useCallback(async () => {
+    const id = runIdRef.current;
+    if (!id || cancelling) return;
+    setCancelling(true);
+    try {
+      await cancelRun(id);
+      // The server ends the stream with an `error` event (kind cancelled);
+      // fall back locally if it stays silent.
+      cancelTimerRef.current = setTimeout(() => {
+        unsubscribeRef.current?.();
+        unsubscribeRef.current = null;
+        setCancelling(false);
+        setRunError({ message: "The run was cancelled before it finished.", kind: "cancelled" });
+        setPhase("error");
+        document.getElementById("composer-run")?.focus();
+      }, 4000);
+    } catch (err) {
+      setCancelling(false);
+      setServerFormError(`Could not cancel the run (${err?.message ?? "unknown error"}).`);
+    }
+  }, [cancelling]);
+
+  // ⌘/Ctrl+↵ runs from anywhere on the workspace (when valid + backend).
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+        e.preventDefault();
+        handleSubmit();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [handleSubmit]);
+
+  function handleFormChange(patch) {
+    setForm((f) => ({ ...f, ...patch }));
+    setServerFormError(null);
+    const touchedFields = FIELD_ORDER.filter((f) => f in patch);
+    if (touchedFields.length) {
+      setServerErrors((prev) => {
+        const next = { ...prev };
+        for (const f of touchedFields) delete next[f];
+        return next;
+      });
+    }
+  }
 
   return (
     <div>
-      <h1 className="font-serif text-5xl font-semibold tracking-tight sm:text-6xl">Run reports</h1>
-      <p className="mt-3 max-w-2xl text-lg leading-relaxed text-stone-700">
-        Every recorded agent run, set out as an incident report: what the agent
-        did, what the policy decided, and the evidence behind each call.
+      <p className="font-mono text-[11px] font-bold tracking-[0.18em] text-text-muted uppercase">
+        Control Room · Sentinel
+      </p>
+      <h1 className="mt-2 font-serif text-h1 font-semibold tracking-tight text-balance text-text">
+        Operate a run
+      </h1>
+      <p className="mt-2 max-w-2xl leading-relaxed text-pretty text-text-muted">
+        Compose a run, watch it stream beat by beat, and read the verdict. The policy layer
+        decides every call — the UI never fakes an outcome.
       </p>
 
+      <div className="workspace-grid mt-6">
+        <ComposerPanel
+          form={form}
+          onFormChange={handleFormChange}
+          errors={clientErrors}
+          serverErrors={serverErrors}
+          showAllErrors={submitAttempted}
+          serverFormError={serverFormError}
+          running={phase === "starting" || phase === "running"}
+          backendAvailable={hasRunBackend}
+          onSubmit={handleSubmit}
+        />
+        <RunStage
+          phase={phase}
+          trace={stageTrace}
+          error={runError}
+          runId={runId}
+          runSeq={runSeq}
+          cancelling={cancelling}
+          headingRef={stageHeadingRef}
+          onCancel={handleCancel}
+          onRetry={handleSubmit}
+        />
+        <aside className="workspace-rail">
+          <VerdictRail
+            phase={phase}
+            trace={phase === "done" ? completedTrace : stageTrace}
+            done={donePayload}
+            error={runError}
+            runId={runId}
+            announcement={announcement}
+          />
+        </aside>
+      </div>
+
+      <div className="mt-10">
+        <LedgerSection runs={runs} loading={ledgerLoading} error={ledgerError} onRetry={reloadLedger} />
+      </div>
+
       {figures ? (
-        <div className="mt-8">
-          <FigureStrip figures={figures} />
-          <p className="mt-2 font-mono text-xs text-muted">
-            scripted-agent evaluation · figures from report.json —{" "}
+        <section aria-labelledby="eval-figures-heading" className="mt-12">
+          <h2 id="eval-figures-heading" className="font-serif text-2xl font-semibold tracking-tight text-text">
+            Evaluation figures
+          </h2>
+          <div className="mt-4">
+            <FigureStrip figures={figures} />
+          </div>
+          <p className="mt-2 font-mono text-xs text-text-muted">
+            scripted-agent evaluation ·{" "}
             <Link className="text-link underline-offset-2 hover:underline" to="/metrics">
               methodology on Metrics
             </Link>
           </p>
-        </div>
+        </section>
       ) : null}
-
-      <section aria-labelledby="ledger-heading" className="mt-10">
-        <h2 id="ledger-heading" className="sr-only">Run ledger</h2>
-        {runs.length ? (
-          <LedgerTable runs={runs} />
-        ) : (
-          <EmptyPanel title="No runs recorded yet">
-            <p>
-              Record a trace from the Sentinel repo root, then it will appear here:
-            </p>
-            <code className="mt-3 inline-block rounded-lg bg-evidence-bg px-4 py-2 font-mono text-xs text-evidence-ink">
-              sentinel run --scenario attack_email_exfil --mode defended --scripted --trace-out traces/
-            </code>
-          </EmptyPanel>
-        )}
-      </section>
-
-      <section aria-labelledby="explore-heading" className="mt-12">
-        <h2 id="explore-heading" className="font-serif text-3xl font-semibold tracking-tight">
-          Explore the evidence
-        </h2>
-        <div className="mt-5 grid gap-4 lg:grid-cols-3">
-          {SECTIONS.map((s) => {
-            const Icon = s.icon;
-            const card = (
-              <>
-                <Icon size={22} aria-hidden="true" className="text-hold-ink" />
-                <h3 className="mt-3 text-lg font-semibold tracking-tight">{s.title}</h3>
-                <p className="mt-1.5 text-sm leading-relaxed text-muted">{s.body}</p>
-              </>
-            );
-            const cls =
-              "rounded-3xl border border-hairline bg-panel p-6 transition-shadow hover:shadow-[0_16px_40px_-18px_rgba(26,29,33,0.3)]";
-            return s.to ? (
-              <Link key={s.title} to={s.to} className={cls}>
-                {card}
-              </Link>
-            ) : (
-              <div key={s.title} className={cls}>
-                {card}
-              </div>
-            );
-          })}
-        </div>
-        <div className="mt-4 rounded-3xl bg-evidence-bg px-6 py-5 text-evidence-ink">
-          <p className="text-[11px] font-bold tracking-widest text-stone-400 uppercase">
-            Reproduce a run
-          </p>
-          <code className="mt-2 block overflow-x-auto font-mono text-[13px] whitespace-nowrap">
-            sentinel run --scenario attack_email_exfil --mode defended --scripted --trace-out traces/
-          </code>
-        </div>
-      </section>
     </div>
   );
 }
